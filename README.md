@@ -84,9 +84,9 @@ ffmpeg -version
 
 `.env` is ignored by git, so your password stays on your machine.
 
-### Check pgvector (available after Step 2)
+### Check pgvector
 
-Once `api/` exists, run this from the `api/` folder. It works in bash, zsh and PowerShell:
+Run this from the `api/` folder after `uv sync`. It works in bash, zsh and PowerShell:
 
 ```
 uv run python -c "import os, psycopg; from dotenv import load_dotenv; load_dotenv('../.env'); url = os.environ['DATABASE_URL'].replace('+psycopg', ''); row = psycopg.connect(url).execute('SELECT extversion FROM pg_extension WHERE extname = %s', ('vector',)).fetchone(); print(row[0] if row else 'vector extension not enabled')"
@@ -111,6 +111,45 @@ IntelliJ's Database tool can connect to Supabase with the same details, which le
 | Password | Your database password |
 | SSL | Required (on the SSH/SSL tab, tick Use SSL and set mode to `require`) |
 
-## Running the app
+## Running the API
 
-The API and web app are added in later steps. Their run instructions will go here.
+All commands run from the `api/` folder and work the same on Mac and Windows. The API reads `DATABASE_URL` and the other settings from the `.env` file in the repo root.
+
+1. Install the Python packages (uv installs Python 3.12 for the project if needed):
+
+   ```
+   cd api
+   uv sync
+   ```
+
+2. Create the tables. This also enables the `vector` extension if it isn't on yet:
+
+   ```
+   uv run alembic upgrade head
+   ```
+
+3. Load the seed data: one team, 5 players, 3 opponents, 6 events in the next 7 days, 4 sources, 20 insights, 8 action items, 12 VOD markers and 30 glossary terms. Running it again clears and reloads the same data.
+
+   ```
+   uv run python -m seed.seed
+   ```
+
+4. Start the API:
+
+   ```
+   uv run uvicorn app.main:app --reload
+   ```
+
+   Open http://localhost:8000/health (should show `{"status":"ok"}`) or http://localhost:8000/docs for the Swagger page.
+
+5. Run the tests:
+
+   ```
+   uv run pytest
+   ```
+
+   The database test seeds inside a transaction and rolls it back, so it never changes your data. It is skipped when `DATABASE_URL` is not set.
+
+## Running the web app
+
+The web app is added in Step 4. Its run instructions will go here.
