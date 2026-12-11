@@ -151,4 +151,25 @@ All commands run from the `api/` folder and work the same on Mac and Windows. Th
 
 ## Running the web app
 
-The web app is added in Step 4. Its run instructions will go here.
+The web app is in `web/` (Next.js, TypeScript, Tailwind CSS, shadcn/ui). Start the API first, so the sidebar can load players and opponents. Then, in a second terminal:
+
+```
+cd web
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. Press ⌘K on Mac or Ctrl+K on Windows to open search.
+
+The web app calls the API at `http://localhost:8000` by default. To change it, copy `web/.env.example` to `web/.env.local` and edit `NEXT_PUBLIC_API_URL`. Next.js reads env files from `web/`, not the repo root.
+
+### Heading font (Satoshi)
+
+Headings use Satoshi, which is self-hosted. Download it from [Fontshare](https://www.fontshare.com/fonts/satoshi) and copy `Satoshi-Regular.woff2` and `Satoshi-Medium.woff2` into `web/public/fonts/`. Until those files are there, headings use Mona Sans from Google Fonts, and `npm run dev` and `npm run build` print a warning.
+
+### Checks
+
+```
+npm run lint
+npm run build
+```

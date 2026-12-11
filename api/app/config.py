@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     google_client_id: str = ""
     google_client_secret: str = ""
 
+    # Browser origins allowed to call the API (the Next.js dev server)
+    cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
     @property
     def storage_path(self) -> Path:
         """STORAGE_DIR resolved against the repo root when it is relative."""
