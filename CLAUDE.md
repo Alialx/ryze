@@ -7,4 +7,4 @@
 - No Riot artwork, champion images or logos. Fictional team and player names only.
 - Mac and Windows must both work: cross-platform paths and scripts.
 - Do not add features outside the brief. Ask when unclear.
-- End each step with: what was built, how to run it, how to verify it, and a two-line entry for docs/AI_LOG.md.
+- End each step with: what was built, how to run it, and how to verify it.

@@ -132,7 +132,6 @@ ryze/
     guidelines.md           same rules for Junie
   docs/
     BRIEF.md                this brief, exported as Markdown
-    AI_LOG.md               log of AI and Junie use, for the bonus prize
   .env.example
   api/                      FastAPI backend
     pyproject.toml
@@ -251,7 +250,7 @@ Build Ryze in IntelliJ IDEA Ultimate with the JetBrains Air plugin, running both
 
 1. Install IntelliJ IDEA Ultimate (All Products Pack) and enable its Python plugin.
 2. Install the Air plugin from JetBrains Marketplace (it is built into 2026.3 builds). Sign in with your JetBrains AI Ultimate licence.
-3. In Air, add Junie (its Lite model is free until the end of 2026) and connect Claude Code through Air Gateway. If your Claude subscription will not connect in Air, run Claude Code in IntelliJ's terminal instead and note that in the AI log.
+3. In Air, add Junie (its Lite model is free until the end of 2026) and connect Claude Code through Air Gateway. If your Claude subscription will not connect in Air, run Claude Code in IntelliJ's terminal instead.
 4. Optional: install Junie CLI and connect it to the running IDE for terminal work.
 5. Create an empty `ryze` folder, open it in IntelliJ, run `git init`, and save this doc exported as Markdown to `docs/BRIEF.md`.
 6. After Step 1, add the Postgres database as a data source in IntelliJ's Database tool, so Junie can query real data.
@@ -278,33 +277,31 @@ Both files hold the same text, so the two agents follow the same rules.
 - No Riot artwork, champion images or logos. Fictional team and player names only.
 - Mac and Windows must both work: cross-platform paths and scripts.
 - Do not add features outside the brief. Ask when unclear.
-- End each step with: what was built, how to run it, how to verify it, and a two-line entry for docs/AI_LOG.md.
+- End each step with: what was built, how to run it, and how to verify it.
 ```
 
 ### Master prompt for Claude Code (paste once, first)
 
 ```
-You are helping me build Ryze, a hackathon project. Read docs/BRIEF.md fully before doing anything. Create CLAUDE.md and .junie/guidelines.md, both containing exactly the rules in the brief's "Shared rules" block, so Claude Code and Junie follow the same rules. Then wait for Step 1. For each step I give you, follow CLAUDE.md: plan first, wait for approval, build only that step, and end with run and verify instructions plus an AI_LOG.md entry.
+You are helping me build Ryze, a hackathon project. Read docs/BRIEF.md fully before doing anything. Create CLAUDE.md and .junie/guidelines.md, both containing exactly the rules in the brief's "Shared rules" block, so Claude Code and Junie follow the same rules. Then wait for Step 1. For each step I give you, follow CLAUDE.md: plan first, wait for approval, build only that step, and end with run and verify instructions.
 ```
 
 ### Starting prompt for Junie (paste at the start of each Junie step)
 
 ```
-Read .junie/guidelines.md and docs/BRIEF.md. Do Step <N> exactly as written in the brief's "Step-by-step prompts" section, and nothing outside it. Show your plan first and wait for my approval. Use the IDE's Database connection to check that any data you write or read is correct. Finish with how to run and verify the step, and a two-line entry for docs/AI_LOG.md.
+Read .junie/guidelines.md and docs/BRIEF.md. Do Step <N> exactly as written in the brief's "Step-by-step prompts" section, and nothing outside it. Show your plan first and wait for my approval. Use the IDE's Database connection to check that any data you write or read is correct. Finish with how to run and verify the step.
 ```
 
 ### After every step (both agents)
 
 1. Run it and tick the step's done-when list.
 2. Commit with a message like `step 7: VOD review screen (Junie)`.
-3. Add a row to `docs/AI_LOG.md`: date, step, agent, what it built, time taken, what you fixed.
-4. For steps 5, 7 and 9, keep a 30 to 60 second screen recording of the agent working.
+3. For steps 5, 7 and 9, keep a 30 to 60 second screen recording of the agent working.
 
 ### Bonus prize checklist (Best AI-Powered Workflow Story)
 
 One of the two formats is required; this list prepares both.
 
-- [ ] `docs/AI_LOG.md` updated after every step
 - [ ] Recordings: Air running Claude Code and Junie in parallel; Junie building the VOD timeline; Junie querying the database to check pipeline output; the first real debrief turning into cards
 - [ ] Case study published at a public URL (for example your personal site): the problem with Cloud9 staff quotes, which agent did what and why, two or three hard problems and how AI solved them, time saved, lessons
 - [ ] 60 to 90 second vertical video: final demo first, then a sped-up montage of the agents building it, ending on the tagline
@@ -317,7 +314,7 @@ Eleven steps take Ryze from an empty folder to a demo-ready skeleton; steps 1 to
 ### Step 1: Repo and infrastructure (Claude Code)
 
 ```
-Step 1. Create the repo structure from the brief (api/, web/, docs/, .env.example). The database is a Supabase project (hosted Postgres 16 + pgvector): Supabase project created, vector extension enabled, DATABASE_URL set in .env. Add .env.example with DATABASE_URL (Supabase session pooler format), USE_STUBS=true, OPENROUTER_API_KEY=, DEEPGRAM_API_KEY=, STORAGE_DIR=./storage, DISCORD_WEBHOOK_URL=, GOOGLE_CLIENT_ID=, GOOGLE_CLIENT_SECRET=. Add a root README with setup for Mac and Windows (uv, Node 20+, ffmpeg) and the Supabase database setup. Create docs/AI_LOG.md with a header and a table: date, step, tool (Claude Code or Junie), what it did, what I fixed. Add .gitignore for Python, Node, storage/ and .env.
+Step 1. Create the repo structure from the brief (api/, web/, docs/, .env.example). The database is a Supabase project (hosted Postgres 16 + pgvector): Supabase project created, vector extension enabled, DATABASE_URL set in .env. Add .env.example with DATABASE_URL (Supabase session pooler format), USE_STUBS=true, OPENROUTER_API_KEY=, DEEPGRAM_API_KEY=, STORAGE_DIR=./storage, DISCORD_WEBHOOK_URL=, GOOGLE_CLIENT_ID=, GOOGLE_CLIENT_SECRET=. Add a root README with setup for Mac and Windows (uv, Node 20+, ffmpeg) and the Supabase database setup. Add .gitignore for Python, Node, storage/ and .env.
 ```
 
 - [ ] Supabase project created, vector extension enabled, DATABASE_URL set in .env
@@ -413,7 +410,7 @@ Step 10. Settings page: Google Calendar connect button (OAuth placeholder flow b
 ### Step 11: Demo polish (Claude Code)
 
 ```
-Step 11. Prepare the demo. Improve seed data so it tells one story: last night's scrim vs Team Alpha with a VOD, a debrief recording, a coach's notebook photo and a spreadsheet, all producing linked insights. Add empty, loading and error states everywhere they are missing. Check every page at 1280px and 1440px widths. Add a one-command dev start for Mac and Windows (npm script that starts API and web). Update README with screenshots placeholders, architecture summary, and how JetBrains tools and Junie were used (from docs/AI_LOG.md).
+Step 11. Prepare the demo. Improve seed data so it tells one story: last night's scrim vs Team Alpha with a VOD, a debrief recording, a coach's notebook photo and a spreadsheet, all producing linked insights. Add empty, loading and error states everywhere they are missing. Check every page at 1280px and 1440px widths. Add a one-command dev start for Mac and Windows (npm script that starts API and web). Update README with screenshots placeholders, architecture summary, and how JetBrains tools and Junie were used.
 ```
 
 - [ ] A fresh clone runs end to end with one command after setup

@@ -12,7 +12,6 @@ The full brief (scope, design, stack, data model, pages and API) is in [docs/BRI
 api/                 FastAPI backend and processing pipeline (Python)
 web/                 Next.js frontend (TypeScript)
 docs/BRIEF.md        project brief, the source of truth
-docs/AI_LOG.md       log of Claude Code and Junie use
 .env.example         environment variables to copy into .env
 ```
 
