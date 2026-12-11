@@ -1,0 +1,38 @@
+[
+  {
+    "key": "vod_alpha_g2",
+    "kind": "vod",
+    "filename": "scrim-team-alpha-g2.mp4",
+    "path": "seed/scrim-team-alpha-g2.mp4",
+    "mime": "video/mp4",
+    "size_bytes": 1850000000,
+    "uploaded_by": "Head coach"
+  },
+  {
+    "key": "debrief_alpha",
+    "kind": "audio",
+    "filename": "debrief-team-alpha.m4a",
+    "path": "seed/debrief-team-alpha.m4a",
+    "mime": "audio/mp4",
+    "size_bytes": 18400000,
+    "uploaded_by": "Head coach"
+  },
+  {
+    "key": "note_bravo",
+    "kind": "note",
+    "filename": "Team Bravo scouting.md",
+    "path": "seed/team-bravo-scouting.md",
+    "mime": "text/markdown",
+    "size_bytes": 6200,
+    "uploaded_by": "Analyst"
+  },
+  {
+    "key": "sheet_draft",
+    "kind": "sheet",
+    "filename": "draft-pool.xlsx",
+    "path": "seed/draft-pool.xlsx",
+    "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "size_bytes": 42000,
+    "uploaded_by": "Analyst"
+  }
+]
