@@ -18,6 +18,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
@@ -30,7 +31,8 @@ EMBEDDING_DIM = 384
 ROLES = ("top", "jungle", "mid", "bot", "support")
 EVENT_TYPES = ("scrim", "match", "review", "one_on_one")
 SOURCE_KINDS = ("vod", "audio", "pdf", "image", "note", "sheet")
-SOURCE_STATUSES = ("queued", "processing", "ready", "failed")
+SOURCE_STATUSES = ("uploading", "queued", "processing", "ready", "failed")
+STORAGE_BACKENDS = ("local", "r2")
 PHASES = ("draft", "early", "mid", "late")
 TOPICS = ("laning", "vision", "objectives", "teamfight", "rotation", "draft", "communication", "mental")
 AUTHORS = ("ai", "human")
@@ -101,12 +103,25 @@ class Source(Base):
     __table_args__ = (
         one_of("kind", SOURCE_KINDS, "ck_sources_kind"),
         one_of("status", SOURCE_STATUSES, "ck_sources_status"),
+        one_of("storage_backend", STORAGE_BACKENDS, "ck_sources_storage_backend"),
+        UniqueConstraint("quick_hash", name="uq_sources_quick_hash"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
     kind: Mapped[str] = mapped_column(String(20), nullable=False)
     filename: Mapped[str] = mapped_column(String(500), nullable=False)
-    path: Mapped[str] = mapped_column(String(1000), nullable=False)
+    storage_backend: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="local", server_default="local"
+    )
+    object_key: Mapped[str] = mapped_column(String(1000), nullable=False)
+    # VODs only: the 720p review copy and the thumbnail sprite
+    review_key: Mapped[str | None] = mapped_column(String(1000))
+    thumbs_key: Mapped[str | None] = mapped_column(String(1000))
+    duration_seconds: Mapped[int | None] = mapped_column(Integer)
+    # Finds files that were already uploaded
+    quick_hash: Mapped[str | None] = mapped_column(String(64))
+    # The multipart upload in progress, only while status is "uploading"
+    upload_id: Mapped[str | None] = mapped_column(Text)
     mime: Mapped[str | None] = mapped_column(String(200))
     size_bytes: Mapped[int | None] = mapped_column(BigInteger)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued", server_default="queued")

@@ -20,6 +20,13 @@ export interface Opponent {
   region: string | null;
 }
 
+export interface StorageUsage {
+  backend: "local" | "r2";
+  used_bytes: number;
+  limit_bytes: number;
+  warning: boolean;
+}
+
 export interface Health {
   status: "ok";
 }
@@ -49,12 +56,14 @@ export const api = {
   health: () => apiFetch<Health>("/health"),
   players: () => apiFetch<Player[]>("/players"),
   opponents: () => apiFetch<Opponent[]>("/opponents"),
+  storageUsage: () => apiFetch<StorageUsage>("/storage/usage"),
 };
 
 export const queryKeys = {
   health: ["health"] as const,
   players: ["players"] as const,
   opponents: ["opponents"] as const,
+  storageUsage: ["storage-usage"] as const,
 };
 
 export function usePlayers() {
@@ -63,6 +72,10 @@ export function usePlayers() {
 
 export function useOpponents() {
   return useQuery({ queryKey: queryKeys.opponents, queryFn: api.opponents });
+}
+
+export function useStorageUsage() {
+  return useQuery({ queryKey: queryKeys.storageUsage, queryFn: api.storageUsage });
 }
 
 export function usePlayer(id: string) {

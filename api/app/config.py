@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -21,7 +22,13 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""
     deepgram_api_key: str = ""
 
+    # Where uploaded media goes: a local folder for dev, or a private Cloudflare R2 bucket
+    storage_backend: Literal["local", "r2"] = "local"
     storage_dir: str = "./storage"
+    r2_account_id: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: str = ""
+    r2_bucket: str = ""
 
     discord_webhook_url: str = ""
     google_client_id: str = ""

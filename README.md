@@ -15,7 +15,7 @@ docs/BRIEF.md        project brief, the source of truth
 .env.example         environment variables to copy into .env
 ```
 
-The database is a hosted Supabase project (Postgres with pgvector), so nothing database-related runs on your machine.
+The database is a hosted Supabase project (Postgres with pgvector), so nothing database-related runs on your machine. Uploaded media goes to a local folder by default, or to Cloudflare R2.
 
 ## Prerequisites
 
@@ -109,6 +109,38 @@ IntelliJ's Database tool can connect to Supabase with the same details, which le
 | User | `postgres.<project-ref>` |
 | Password | Your database password |
 | SSL | Required (on the SSH/SSL tab, tick Use SSL and set mode to `require`) |
+
+## R2 setup
+
+VOD files are too big for Supabase Storage, so uploaded media goes to Cloudflare R2. This is optional for development: with `STORAGE_BACKEND=local`, the default, files go to `STORAGE_DIR` and you can skip this section.
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com), open **R2** and create a bucket. Leave public access off: the app reads and writes through presigned URLs.
+2. In the R2 API tokens page, create a token with **Object Read and Write** permission, applied to **that bucket only**. Copy the Access Key ID and Secret Access Key, which are shown once.
+3. Fill in `.env`. The account ID is on the R2 overview page:
+
+   ```
+   STORAGE_BACKEND=r2
+   R2_ACCOUNT_ID=<account id>
+   R2_ACCESS_KEY_ID=<access key id>
+   R2_SECRET_ACCESS_KEY=<secret access key>
+   R2_BUCKET=<bucket name>
+   ```
+
+4. In the bucket's settings, add this CORS policy:
+
+   ```json
+   [{"AllowedOrigins":["http://localhost:3000"],"AllowedMethods":["GET","PUT","HEAD"],"AllowedHeaders":["*"],"ExposeHeaders":["ETag"],"MaxAgeSeconds":3600}]
+   ```
+
+   `ExposeHeaders` with `ETag` is required. Without it the browser can't read each part's ETag, and multipart uploads cannot complete.
+
+5. Restart the API and open <http://localhost:8000/storage/usage>. It should show `"backend":"r2"`. If it shows an error instead, check the four values.
+
+Open the web app at `http://localhost:3000`, not `127.0.0.1`, because the CORS policy only allows the first.
+
+The free plan includes 10 GB, and Cloudflare charges for anything above it. Settings shows how much is used and warns from 80%. Ryze keeps both the original and a smaller review copy of each VOD, so a few long ones can fill it.
+
+Files stay in the storage they were uploaded to. VODs uploaded with `STORAGE_BACKEND=local` don't play while it is set to `r2`.
 
 ## Running the API
 

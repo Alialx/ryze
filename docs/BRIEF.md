@@ -105,7 +105,7 @@ Dark VOD screen: background `#0E0F11`, cards `#17181B`, text `#EDEDED`, same acc
 
 ## Tech stack and repo structure
 
-A Next.js frontend talks to a Python FastAPI backend that runs the processing pipeline; Postgres with pgvector stores everything. Every AI service sits behind an interface with a stub version, so the whole app runs with fake data before any real model is connected.
+A Next.js frontend talks to a Python FastAPI backend that runs the processing pipeline; Postgres with pgvector stores all the data and Cloudflare R2 stores the uploaded media. Every AI service sits behind an interface with a stub version, so the whole app runs with fake data before any real model is connected.
 
 | Layer | Choice |
 | --- | --- |
@@ -114,13 +114,13 @@ A Next.js frontend talks to a Python FastAPI backend that runs the processing pi
 | Data fetching | TanStack Query; Server-Sent Events for processing progress |
 | Backend | Python 3.11+, FastAPI, SQLAlchemy 2, Alembic, managed with uv |
 | Database | Supabase (hosted Postgres 16 + pgvector), session pooler connection; browsed in IntelliJ's Database tool |
-| Media | ffmpeg (audio extraction, splitting, frame samples) |
+| Media | ffmpeg (audio extraction, 720p review copies, thumbnail sprites, splitting) |
 | Speech-to-text | `Transcriber` interface: stub, then sherpa-onnx with Parakeet (local, free); Deepgram as optional cloud option |
 | LLM (tagging, Ask Ryze) | `LLM` interface: stub, then free OpenRouter models |
 | Embeddings | `Embedder` interface: stub, then fastembed (local, 384 dimensions) |
 | Images and notebook photos | `OCR` interface: stub, then a vision model through OpenRouter, Tesseract offline |
 | File parsing | pypdf (PDF), pandas + openpyxl (CSV/XLSX), Markdown as text (Notion export) |
-| File storage | Local `storage/` folder for the demo; S3-compatible storage later |
+| File storage | Cloudflare R2 (private bucket, presigned URLs, direct browser multipart uploads); local folder for dev |
 | Integrations (stretch) | Google Calendar API; Discord webhook |
 
 ### Repo structure
@@ -140,13 +140,15 @@ ryze/
       config.py
       db.py
       models.py
+      media_types.py        accepted file extensions and their source kind
       schemas.py
-      routers/              sources, insights, ask, vods, stats, calendar, share
+      routers/              uploads, sources, insights, ask, vods, storage, stats, calendar, share
       pipeline/
         runner.py           runs stages, emits progress events
         stages.py           detect, extract, transcribe, correct, split, tag, embed
         glossary.py         esports term correction
       services/
+        storage.py          Storage interface + LocalStorage, R2Storage
         transcriber.py      Transcriber interface + StubTranscriber
         llm.py              LLM interface + StubLLM
         embedder.py         Embedder interface + StubEmbedder
@@ -188,12 +190,14 @@ Everything the team drops in is a `source`; the pipeline turns each source into 
 | `players` | team\_id, ign, role (top, jungle, mid, bot, support) | Placeholder names like "Player Top" |
 | `opponents` | name, region | Fictional names like "Team Alpha" |
 | `events` | type (scrim, match, review, one\_on\_one), opponent\_id, starts\_at, ends\_at, gcal\_event\_id | Calendar entries; uploads link to one |
-| `sources` | kind (vod, audio, pdf, image, note, sheet), filename, path, mime, size\_bytes, status (queued, processing, ready, failed), stage, error, event\_id, uploaded\_by | One row per dropped file |
+| `sources` | kind (vod, audio, pdf, image, note, sheet), filename, storage\_backend (local, r2), object\_key, review\_key, thumbs\_key, mime, size\_bytes, duration\_seconds, quick\_hash (unique), upload\_id, status (uploading, queued, processing, ready, failed), stage, error, event\_id, uploaded\_by | One row per dropped file; quick\_hash finds files already uploaded; upload\_id is set only while uploading |
 | `transcripts` | source\_id, text, segments (JSON: start, end, text) | Audio and VOD only |
 | `insights` | source\_id, text, summary, player\_ids, opponent\_id, phase (draft, early, mid, late), topic, vod\_seconds, author (ai, human), status (suggested, approved), embedding vector(384) | The card people see |
 | `action_items` | insight\_id, player\_id, text, due\_date, done | From debriefs |
 | `vod_markers` | source\_id, seconds, kind (event, note), label, insight\_id | Dots on the VOD timeline |
 | `glossary_terms` | term, aliases (list) | Esports dictionary for transcript correction |
+
+Object keys in storage: `sources/{source_id}/original.{ext}`, `vods/{source_id}/review.mp4`, `vods/{source_id}/thumbs.jpg`.
 
 Topics are a fixed list to start: laning, vision, objectives, teamfight, rotation, draft, communication, mental.
 
@@ -212,7 +216,7 @@ Each page starts with placeholder content from seed data; a placeholder is any b
 | `/players/[id]` | Player | Insights and action items tagged to this player; 1:1 prep view |
 | `/opponents/[id]` | Opponent | Everything saved about this opponent; prep brief |
 | `/insights` | Insights | Review queue of suggested cards; recurring topics; action-item progress per player |
-| `/settings` | Settings | Glossary editor; speech-to-text engine; integrations (Google Calendar, Discord) as placeholders |
+| `/settings` | Settings | Glossary editor; speech-to-text engine; integrations (Google Calendar, Discord) as placeholders; storage used against 10 GB, with a warning from 80% |
 
 ### Shared components
 
@@ -227,13 +231,19 @@ Each page starts with placeholder content from seed data; a placeholder is any b
 | Method and path | Purpose | Stub behaviour |
 | --- | --- | --- |
 | `GET /health` | Health check | Returns ok |
-| `POST /sources` | Upload one or more files; starts pipeline | Saves file, creates source, runs stub pipeline |
+| `POST /uploads/init` | `{filename, size_bytes, mime, quick_hash}`: creates a source and returns upload\_id, part size (16 MB) and a PUT URL per part; returns the existing source if quick\_hash matches | Same flow; with local storage, part URLs point at the API |
+| `POST /uploads/complete` | `{source_id, parts: [{part_number, etag}]}`: joins the parts, sets status queued, starts the pipeline | Runs stub pipeline |
+| `POST /uploads/abort` | `{source_id}`: cancels the upload and marks the source failed | Same |
+| `PUT /uploads/{id}/parts/{n}` | Receives one part; local storage only | Writes to STORAGE\_DIR |
+| `GET /files/{key}` | Serves a stored file with range support; local storage only | Reads from STORAGE\_DIR |
+| `GET /storage/usage` | Total bytes stored, the 10 GB limit and the 80% warning | Size of the local folder |
 | `GET /sources` | List sources with filters | From database |
 | `GET /sources/{id}` | One source with transcript and insights | From database |
 | `GET /sources/{id}/progress` | Server-Sent Events of stage changes | Fake stages, 1 to 2 seconds each |
 | `GET /insights` | List insights; filter by player, opponent, topic, status | From database |
 | `PATCH /insights/{id}` | Edit text or tags, approve | Updates row |
 | `POST /ask` | Question plus scope (all, player, opponent, date range); returns answer and citations | Returns a fixed answer citing 2 seeded insights |
+| `GET /vods/{id}/playback` | Presigned URL (1 hour) for the review copy, or the original without one | URL of the local file |
 | `GET /vods/{id}/markers` | Event and note markers for the timeline | Seeded markers |
 | `POST /vods/{id}/notes` | Add a note at a timestamp | Creates human insight and marker |
 | `GET /stats/home` | Home tiles, schedule, highlights, action items | Seeded values |
@@ -314,7 +324,7 @@ Eleven steps take Ryze from an empty folder to a demo-ready skeleton; steps 1 to
 ### Step 1: Repo and infrastructure (Claude Code)
 
 ```
-Step 1. Create the repo structure from the brief (api/, web/, docs/, .env.example). The database is a Supabase project (hosted Postgres 16 + pgvector): Supabase project created, vector extension enabled, DATABASE_URL set in .env. Add .env.example with DATABASE_URL (Supabase session pooler format), USE_STUBS=true, OPENROUTER_API_KEY=, DEEPGRAM_API_KEY=, STORAGE_DIR=./storage, DISCORD_WEBHOOK_URL=, GOOGLE_CLIENT_ID=, GOOGLE_CLIENT_SECRET=. Add a root README with setup for Mac and Windows (uv, Node 20+, ffmpeg) and the Supabase database setup. Add .gitignore for Python, Node, storage/ and .env.
+Step 1. Create the repo structure from the brief (api/, web/, docs/, .env.example). The database is a Supabase project (hosted Postgres 16 + pgvector): Supabase project created, vector extension enabled, DATABASE_URL set in .env. Add .env.example with DATABASE_URL (Supabase session pooler format), USE_STUBS=true, OPENROUTER_API_KEY=, DEEPGRAM_API_KEY=, STORAGE_BACKEND=local, STORAGE_DIR=./storage, R2_ACCOUNT_ID=, R2_ACCESS_KEY_ID=, R2_SECRET_ACCESS_KEY=, R2_BUCKET=, DISCORD_WEBHOOK_URL=, GOOGLE_CLIENT_ID=, GOOGLE_CLIENT_SECRET=. Add a root README with setup for Mac and Windows (uv, Node 20+, ffmpeg) and the Supabase database setup. Add .gitignore for Python, Node, storage/ and .env.
 ```
 
 - [ ] Supabase project created, vector extension enabled, DATABASE_URL set in .env
@@ -333,10 +343,19 @@ Step 2. In api/, set up FastAPI with uv, SQLAlchemy 2 and Alembic. Use the psyco
 ### Step 3: Pipeline with stubs and live progress (Claude Code)
 
 ```
-Step 3. Build the processing pipeline with stubs. services/: Transcriber, LLM, Embedder, OCR as abstract interfaces plus Stub implementations (stub transcript with timed segments, stub LLM that returns 3 insight cards with tags, stub embeddings of 384 random-but-seeded floats, stub OCR text). pipeline/stages.py: detect_kind, extract (ffmpeg audio for vod/audio, pypdf for pdf, pandas for csv/xlsx, raw text for md/txt, OCR for images), transcribe, correct_with_glossary, split_into_insights, tag, embed, save. pipeline/runner.py runs stages in a FastAPI background task, updates sources.status and stage, and publishes progress events. Implement POST /sources (multipart, multiple files, saves to STORAGE_DIR), GET /sources, GET /sources/{id}, and GET /sources/{id}/progress as Server-Sent Events. Failures set status=failed with an error message. Add tests for each stage using stubs.
+Step 3. Build the processing pipeline with stubs. services/: Transcriber, LLM, Embedder, OCR as abstract interfaces plus Stub implementations (stub transcript with timed segments, stub LLM that returns 3 insight cards with tags, stub embeddings of 384 random-but-seeded floats, stub OCR text). pipeline/stages.py: detect_kind (reuse app/media_types.py), prepare_media (below), extract (16 kHz mono audio for vod/audio, pypdf for pdf, pandas for csv/xlsx, raw text for md/txt, OCR for images), transcribe, correct_with_glossary, split_into_insights, tag, embed, save. pipeline/runner.py runs stages in a FastAPI background task, updates sources.status and stage, and publishes progress events. Uploads already exist (/uploads/init, /complete, /abort, see services/storage.py): start the pipeline from POST /uploads/complete. Implement GET /sources, GET /sources/{id}, and GET /sources/{id}/progress as Server-Sent Events. Failures set status=failed with an error message. Add tests for each stage using stubs and LocalStorage.
+
+Media processing (prepare_media), in a temp folder that is always deleted, including on failure:
+- Get the original through the Storage interface: download it from R2, or read it directly with LocalStorage.
+- Save duration_seconds from ffprobe for VODs and audio.
+- VODs: remux to MP4 if needed (-c copy) with -movflags +faststart. The remuxed file stays in the temp folder.
+- VODs: make a 720p30 review copy (H.264 CRF 23, -preset veryfast, AAC 128k, +faststart), upload it to vods/{id}/review.mp4 and set review_key. If this encode fails, upload the remuxed MP4 as review.mp4 instead.
+- VODs: make a thumbnail sprite, one frame every 30 seconds, upload it to vods/{id}/thumbs.jpg and set thumbs_key.
+- VODs and audio: extract 16 kHz mono audio for speech-to-text. It stays in the temp folder only.
 ```
 
-- [ ] Uploading each file type with curl or the Swagger page ends in status `ready` with insights created
+- [ ] Uploading each file type through `/uploads/init` and `/uploads/complete` ends in status `ready` with insights created
+- [ ] A VOD gets a review copy and thumbnail sprite, and no temp files are left behind
 - [ ] Progress stream shows each stage in order
 - [ ] A corrupt file ends in `failed` with a readable error
 
@@ -362,16 +381,23 @@ Step 5. Implement GET /stats/home and GET /calendar/upcoming in the API from see
 ### Step 6: Drop zone and processing tray (Claude Code)
 
 ```
-Step 6. Build DropOverlay: dragging files anywhere in the app shows a full-page overlay; dropping uploads them to POST /sources. Also open a file picker from the Drop files button. Build ProcessingTray (bottom left or as a panel): one row per file with name, kind icon, and the current stage from the SSE progress stream (Uploading, Transcribing, Reading, Tagging, Ready, Failed). When a file is ready, show a toast with a link to its new insights and refresh the relevant queries.
+Step 6. Build DropOverlay: dragging files anywhere in the app shows a full-page overlay; dropping uploads them with the flow below. Also open a file picker from the Drop files button. Build ProcessingTray (bottom left or as a panel): one row per file with name, kind icon, and the current stage from the SSE progress stream (Uploading, Transcribing, Reading, Tagging, Ready, Failed), with the upload percentage while uploading. When a file is ready, show a toast with a link to its new insights and refresh the relevant queries.
+
+Upload flow (lib/uploads.ts), the same for local storage and R2:
+- Compute quick_hash in the browser: SHA-256, in lowercase hex, of the file size as a decimal string, then the first 8 MB, then the last 8 MB (the two overlap for small files).
+- POST /uploads/init. If it returns duplicate=true, show the existing source and upload nothing.
+- PUT each 16 MB part straight to its URL, 4 in parallel, retrying a failed part up to 3 times. Keep each response's ETag header.
+- POST /uploads/complete with the part numbers and ETags. If a part fails every retry or the user cancels, POST /uploads/abort.
 ```
 
 - [ ] Dropping 3 different file types shows 3 rows moving through stages to Ready
+- [ ] The tray shows upload percentage, and dropping the same file again reuses the existing source
 - [ ] New insights appear in the app without a manual refresh
 
 ### Step 7: VOD review screen (Junie)
 
 ```
-Step 7. Build /vods/[id] as the dark screen from the brief. VodPlayer uses an HTML video element with the file from the API. PhaseTabs (Draft, Early 0-14, Mid 14-25, Late 25+) seek the video. Timeline under the player shows event markers and note markers in two colours from GET /vods/{id}/markers, with a playhead; clicking a marker seeks. EventsRail on the right lists events in order with win or loss colouring. NotesPanel lists insights for this VOD sorted by time; Add note captures the current time and calls POST /vods/{id}/notes. Support ?t=seconds in the URL to start at a timestamp. Show timestamps in JetBrains Mono.
+Step 7. Build /vods/[id] as the dark screen from the brief. VodPlayer uses an HTML video element playing the URL from GET /vods/{id}/playback; fetch a new URL if it expires. PhaseTabs (Draft, Early 0-14, Mid 14-25, Late 25+) seek the video. Timeline under the player shows event markers and note markers in two colours from GET /vods/{id}/markers, with a playhead; clicking a marker seeks. EventsRail on the right lists events in order with win or loss colouring. NotesPanel lists insights for this VOD sorted by time; Add note captures the current time and calls POST /vods/{id}/notes. Support ?t=seconds in the URL to start at a timestamp. Show timestamps in JetBrains Mono.
 ```
 
 - [ ] Clicking a marker, an event or a note seeks the video
