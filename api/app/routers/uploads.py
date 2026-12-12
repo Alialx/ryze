@@ -1,0 +1,214 @@
+"""Multipart uploads: the browser sends parts straight to R2, not through this API.
+
+With STORAGE_BACKEND=local the parts come to PUT /uploads/{source_id}/parts/{n} instead.
+"""
+
+import hashlib
+import logging
+import os
+import uuid
+from urllib.parse import urljoin
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.db import get_db
+from app.media_types import FILE_TYPES, extension
+from app.models import Source
+from app.schemas import (
+    SourceOut,
+    UploadAbortIn,
+    UploadCompleteIn,
+    UploadInitIn,
+    UploadInitOut,
+    UploadPartOut,
+)
+from app.services.storage import (
+    PART_SIZE,
+    LocalStorage,
+    StorageError,
+    get_storage,
+    original_key,
+)
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/uploads", tags=["uploads"])
+
+
+def part_count(size_bytes: int) -> int:
+    return -(-size_bytes // PART_SIZE)
+
+
+def get_source_locked(db: Session, source_id: uuid.UUID) -> Source:
+    source = db.scalar(select(Source).where(Source.id == source_id).with_for_update())
+    if source is None:
+        raise HTTPException(404, "Source not found")
+    return source
+
+
+def discard_files(source: Source) -> None:
+    """Remove an earlier attempt's files. A storage problem is logged, not raised."""
+    try:
+        storage = get_storage(source.storage_backend)
+        if source.upload_id:
+            storage.abort_upload(source.object_key, source.upload_id)
+        for key in (source.object_key, source.review_key, source.thumbs_key):
+            if key:
+                storage.delete(key)
+    except StorageError as error:
+        logger.warning("Could not clean up files for source %s: %s", source.id, error)
+
+
+@router.post("/init", response_model=UploadInitOut)
+def init_upload(
+    payload: UploadInitIn, request: Request, db: Session = Depends(get_db)
+) -> UploadInitOut:
+    ext = extension(payload.filename)
+    if ext not in FILE_TYPES:
+        raise HTTPException(
+            415, f"Ryze can't read .{ext} files" if ext else "The file has no extension"
+        )
+    kind, default_mime = FILE_TYPES[ext]
+    mime = payload.mime or default_mime
+
+    source = db.scalar(
+        select(Source).where(Source.quick_hash == payload.quick_hash).with_for_update()
+    )
+    if source is not None and source.status not in ("uploading", "failed"):
+        return UploadInitOut(duplicate=True, source=SourceOut.model_validate(source))
+
+    storage = get_storage()
+    if source is None:
+        source = Source(id=uuid.uuid4(), quick_hash=payload.quick_hash)
+        db.add(source)
+    else:
+        # The same file was aborted, abandoned or failed: start again on the same row.
+        discard_files(source)
+
+    key = original_key(source.id, ext)
+    upload_id = storage.start_upload(key, mime)
+    source.kind = kind
+    source.filename = payload.filename
+    source.mime = mime
+    source.size_bytes = payload.size_bytes
+    source.status = "uploading"
+    source.stage = "uploading"
+    source.error = None
+    source.storage_backend = storage.name
+    source.object_key = key
+    source.review_key = None
+    source.thumbs_key = None
+    source.duration_seconds = None
+    source.upload_id = upload_id
+    try:
+        db.commit()
+    except IntegrityError as error:
+        # Another request created this file's row a moment earlier.
+        db.rollback()
+        storage.abort_upload(key, upload_id)
+        raise HTTPException(409, "This file is already being uploaded") from error
+
+    base_url = str(request.base_url)
+    return UploadInitOut(
+        duplicate=False,
+        source=SourceOut.model_validate(source),
+        upload_id=upload_id,
+        part_size=PART_SIZE,
+        parts=[
+            UploadPartOut(
+                part_number=n,
+                # Local part URLs are relative; R2 URLs are absolute and stay as they are.
+                url=urljoin(base_url, storage.part_url(source.id, key, upload_id, n)),
+            )
+            for n in range(1, part_count(payload.size_bytes) + 1)
+        ],
+    )
+
+
+@router.post("/complete", response_model=SourceOut)
+def complete_upload(payload: UploadCompleteIn, db: Session = Depends(get_db)) -> Source:
+    source = get_source_locked(db, payload.source_id)
+    if source.status in ("queued", "processing", "ready"):
+        return source  # a repeated request after the first one succeeded
+    if source.status != "uploading" or not source.upload_id:
+        raise HTTPException(409, "This upload is no longer active")
+
+    parts = sorted((part.part_number, part.etag) for part in payload.parts)
+    if [n for n, _ in parts] != list(range(1, part_count(source.size_bytes) + 1)):
+        raise HTTPException(400, "The list of parts is incomplete")
+
+    storage = get_storage(source.storage_backend)
+    storage.complete_upload(source.object_key, source.upload_id, parts)
+    source.upload_id = None
+
+    if storage.size(source.object_key) != source.size_bytes:
+        discard_files(source)
+        source.status = "failed"
+        source.stage = "failed"
+        source.error = "The uploaded file is not the expected size. Try uploading it again."
+        db.commit()
+        raise HTTPException(400, source.error)
+
+    source.status = "queued"
+    source.stage = None
+    db.commit()
+    # Step 3 starts the processing pipeline here. Until then the source stays queued.
+    return source
+
+
+@router.post("/abort", response_model=SourceOut)
+def abort_upload(payload: UploadAbortIn, db: Session = Depends(get_db)) -> Source:
+    source = get_source_locked(db, payload.source_id)
+    if source.status == "failed":
+        return source
+    if source.status != "uploading":
+        raise HTTPException(409, "This upload has already finished")
+    discard_files(source)
+    source.upload_id = None
+    source.status = "failed"
+    source.stage = "failed"
+    source.error = "Upload cancelled"
+    db.commit()
+    return source
+
+
+def local_upload_id(source_id: uuid.UUID, part_number: int, db: Session = Depends(get_db)) -> str:
+    if get_settings().storage_backend != "local":
+        raise HTTPException(404, "Upload not found")
+    source = db.get(Source, source_id)
+    if source is None or source.storage_backend != "local":
+        raise HTTPException(404, "Upload not found")
+    if source.status != "uploading" or not source.upload_id:
+        raise HTTPException(409, "This upload is no longer active")
+    if not 1 <= part_number <= part_count(source.size_bytes):
+        raise HTTPException(400, "Unknown part number")
+    return source.upload_id
+
+
+@router.put("/{source_id}/parts/{part_number}")
+async def put_local_part(
+    part_number: int, request: Request, upload_id: str = Depends(local_upload_id)
+) -> Response:
+    """Local stand-in for R2's presigned part URLs. Returns the part's ETag like R2 does."""
+    storage = LocalStorage(get_settings().storage_path)
+    target = storage.part_path(upload_id, part_number)
+    temp = target.with_name(f"{target.name}.{uuid.uuid4().hex}.tmp")
+    digest = hashlib.md5(usedforsecurity=False)
+    size = 0
+    try:
+        with open(temp, "wb") as out:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > PART_SIZE:
+                    raise HTTPException(413, "The part is too large")
+                digest.update(chunk)
+                out.write(chunk)
+        os.replace(temp, target)
+    except FileNotFoundError as error:
+        raise HTTPException(409, "This upload is no longer active") from error
+    finally:
+        temp.unlink(missing_ok=True)
+    return Response(headers={"ETag": f'"{digest.hexdigest()}"'})
