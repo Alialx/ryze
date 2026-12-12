@@ -1,0 +1,87 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "../lib/tokens.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Tailwind theme, built only from the Ryze tokens in lib/tokens.css.
+ * shadcn/ui components read the semantic names below (bg-background,
+ * text-muted-foreground, bg-accent for hovers), so they pick up Ryze colours.
+ * The brief's lime --accent is exposed as "live": bg-live text-live-foreground.
+ */
+@theme inline {
+  /* Fonts: set in app/fonts.ts */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-heading-face), var(--font-inter), ui-sans-serif, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+
+  /* Ryze colours */
+  --color-bg: var(--bg);
+  --color-text: var(--text);
+  --color-live: var(--accent);
+  --color-live-foreground: var(--accent-text);
+  --color-win: var(--win);
+  --color-loss: var(--loss);
+
+  /* shadcn/ui semantic colours, mapped to Ryze tokens */
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-card: var(--card);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-text);
+  --color-secondary: var(--surface-subtle);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--surface-subtle);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--surface-hover);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--loss);
+  --color-border: var(--border);
+  --color-input: var(--border);
+  --color-ring: var(--muted);
+
+  /* Radii: cards 24px, inner elements 16px, buttons and badges pill */
+  --radius-card: var(--card-radius);
+  --radius-inner: var(--inner-radius);
+  --radius-pill: var(--pill-radius);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: var(--inner-radius);
+  --radius-xl: 20px;
+  --radius-2xl: var(--card-radius);
+  --radius-3xl: var(--card-radius);
+  --radius-4xl: var(--card-radius);
+}
+
+/* shadcn's input group reads --radius directly */
+:root {
+  --radius: var(--inner-radius);
+}
+
+/* Only on AI surfaces: Ask Ryze panel, "Up next" card */
+@utility bg-ai-gradient {
+  background-image: var(--ai-gradient);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-heading font-medium tracking-tight;
+  }
+}
