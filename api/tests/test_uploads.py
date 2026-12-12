@@ -1,0 +1,197 @@
+import hashlib
+import uuid
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.models import Source
+from app.services.storage import PART_SIZE
+
+
+def quick_hash(content: bytes) -> str:
+    """The same hash the browser computes: size, first 8 MB, last 8 MB."""
+    eight_mb = 8 * 1024 * 1024
+    data = str(len(content)).encode() + content[:eight_mb] + content[-eight_mb:]
+    return hashlib.sha256(data).hexdigest()
+
+
+def init(client: TestClient, content: bytes, filename: str = "scrim.mp4", mime: str = "video/mp4"):
+    return client.post(
+        "/uploads/init",
+        json={
+            "filename": filename,
+            "size_bytes": len(content),
+            "mime": mime,
+            "quick_hash": quick_hash(content),
+        },
+    )
+
+
+def put_parts(client: TestClient, upload: dict, content: bytes) -> list[dict]:
+    parts = []
+    for part in upload["parts"]:
+        start = (part["part_number"] - 1) * upload["part_size"]
+        response = client.put(part["url"], content=content[start : start + upload["part_size"]])
+        assert response.status_code == 200, response.text
+        parts.append({"part_number": part["part_number"], "etag": response.headers["etag"]})
+    return parts
+
+
+def complete(client: TestClient, upload: dict, parts: list[dict]):
+    return client.post(
+        "/uploads/complete", json={"source_id": upload["source"]["id"], "parts": parts}
+    )
+
+
+def stored_files(root: Path) -> list[Path]:
+    return [p for p in root.rglob("*") if p.is_file()]
+
+
+def test_upload_in_two_parts(client: TestClient, db_session: Session, test_settings: Path) -> None:
+    content = b"a" * PART_SIZE + b"the second part"
+    upload = init(client, content).json()
+    assert upload["duplicate"] is False
+    assert upload["part_size"] == PART_SIZE
+    assert [p["part_number"] for p in upload["parts"]] == [1, 2]
+    assert upload["source"]["status"] == "uploading"
+    assert upload["source"]["kind"] == "vod"
+
+    # Parts can finish in any order.
+    response = complete(client, upload, put_parts(client, upload, content)[::-1])
+    assert response.status_code == 200
+    assert response.json()["status"] == "queued"
+
+    source = db_session.get(Source, uuid.UUID(upload["source"]["id"]))
+    assert source is not None
+    assert source.object_key == f"sources/{source.id}/original.mp4"
+    assert source.storage_backend == "local"
+    assert source.upload_id is None
+    # Only the joined file is left, with no parts behind it.
+    assert stored_files(test_settings) == [test_settings / source.object_key]
+    assert (test_settings / source.object_key).read_bytes() == content
+
+
+def test_completing_twice_is_harmless(client: TestClient) -> None:
+    upload = init(client, b"video").json()
+    parts = put_parts(client, upload, b"video")
+    assert complete(client, upload, parts).status_code == 200
+    again = complete(client, upload, parts)
+    assert again.status_code == 200
+    assert again.json()["status"] == "queued"
+
+
+def test_duplicate_returns_the_existing_source(client: TestClient, db_session: Session) -> None:
+    first = init(client, b"video").json()
+    complete(client, first, put_parts(client, first, b"video"))
+    before = db_session.scalar(select(func.count()).select_from(Source))
+
+    second = init(client, b"video", filename="renamed.mp4").json()
+    assert second["duplicate"] is True
+    assert second["source"]["id"] == first["source"]["id"]
+    assert second["source"]["filename"] == "scrim.mp4"
+    assert second["upload_id"] is None and second["parts"] == []
+    assert db_session.scalar(select(func.count()).select_from(Source)) == before
+
+
+def test_abort_then_retry(client: TestClient, test_settings: Path) -> None:
+    upload = init(client, b"video").json()
+    parts = put_parts(client, upload, b"video")
+    source_id = upload["source"]["id"]
+
+    aborted = client.post("/uploads/abort", json={"source_id": source_id})
+    assert aborted.status_code == 200
+    assert aborted.json()["status"] == "failed"
+    assert aborted.json()["error"] == "Upload cancelled"
+    assert stored_files(test_settings) == []
+    assert complete(client, upload, parts).status_code == 409
+    assert client.put(upload["parts"][0]["url"], content=b"video").status_code == 409
+
+    # The same file can be uploaded again, on the same source.
+    retry = init(client, b"video").json()
+    assert retry["duplicate"] is False
+    assert retry["source"]["id"] == source_id
+    assert retry["source"]["error"] is None
+    assert complete(client, retry, put_parts(client, retry, b"video")).json()["status"] == "queued"
+
+
+def test_abandoned_upload_restarts(client: TestClient) -> None:
+    first = init(client, b"video").json()
+    second = init(client, b"video").json()
+    assert second["duplicate"] is False
+    assert second["source"]["id"] == first["source"]["id"]
+    assert second["upload_id"] != first["upload_id"]
+
+
+def test_abort_after_complete_is_refused(client: TestClient) -> None:
+    upload = init(client, b"video").json()
+    complete(client, upload, put_parts(client, upload, b"video"))
+    response = client.post("/uploads/abort", json={"source_id": upload["source"]["id"]})
+    assert response.status_code == 409
+
+
+def test_bad_parts_are_refused_and_can_be_fixed(client: TestClient) -> None:
+    content = b"a" * PART_SIZE + b"b"
+    upload = init(client, content).json()
+    parts = put_parts(client, upload, content)
+
+    assert complete(client, upload, parts[:1]).status_code == 400
+    wrong = [parts[0], {"part_number": 2, "etag": '"wrong"'}]
+    assert complete(client, upload, wrong).status_code == 400
+    assert complete(client, upload, parts).status_code == 200
+
+
+def test_wrong_size_fails_the_source(client: TestClient, test_settings: Path) -> None:
+    upload = init(client, b"video").json()
+    parts = put_parts(client, upload, b"vid")
+    assert complete(client, upload, parts).status_code == 400
+    assert stored_files(test_settings) == []
+    assert init(client, b"video").json()["duplicate"] is False
+
+
+def test_local_part_limits(client: TestClient) -> None:
+    upload = init(client, b"video").json()
+    url = upload["parts"][0]["url"]
+    assert client.put(url, content=b"a" * (PART_SIZE + 1)).status_code == 413
+    assert client.put(url[:-1] + "2", content=b"a").status_code == 400
+    assert client.put(f"/uploads/{uuid.uuid4()}/parts/1", content=b"a").status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("filename", "kind", "mime"),
+    [("debrief.m4a", "audio", "audio/mp4"), ("Notes.MD", "note", "text/markdown")],
+)
+def test_kind_and_mime_come_from_the_extension(
+    client: TestClient, filename: str, kind: str, mime: str
+) -> None:
+    source = init(client, b"content", filename=filename, mime="").json()["source"]
+    assert (source["kind"], source["mime"]) == (kind, mime)
+
+
+def test_invalid_requests(client: TestClient) -> None:
+    assert init(client, b"x", filename="tool.exe").status_code == 415
+    assert init(client, b"x", filename="no-extension").status_code == 415
+    assert init(client, b"").status_code == 422
+    missing = {"source_id": str(uuid.uuid4())}
+    assert client.post("/uploads/abort", json=missing).status_code == 404
+
+
+def test_r2_without_keys_explains_itself(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(get_settings(), "storage_backend", "r2")
+    monkeypatch.setattr(get_settings(), "r2_bucket", "")
+    response = init(client, b"video")
+    assert response.status_code == 502
+    assert "R2_BUCKET" in response.json()["detail"]
+
+
+def test_browser_can_read_the_etag(client: TestClient) -> None:
+    upload = init(client, b"video").json()
+    response = client.put(
+        upload["parts"][0]["url"], content=b"video", headers={"Origin": "http://localhost:3000"}
+    )
+    assert response.headers["access-control-expose-headers"] == "ETag"
