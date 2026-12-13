@@ -4,7 +4,7 @@
 - Every AI service (Transcriber, LLM, Embedder, OCR) has an interface and a Stub, selected by USE_STUBS (default true).
 - Keep the app runnable after every step.
 - Follow the design system exactly: fonts, colour tokens, radii, sentence-case copy.
-- No Riot artwork, champion images or logos. Fictional team and player names only.
+- League of Legends game icons (such as lane position and champion icons) are fine. No Riot Games branding: no Riot logo, fist mark or wordmark. Fictional team and player names only.
 - Mac and Windows must both work: cross-platform paths and scripts.
 - Do not add features outside the brief. Ask when unclear.
 - End each step with: what was built, how to run it, and how to verify it.

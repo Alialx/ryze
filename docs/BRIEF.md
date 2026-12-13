@@ -6,6 +6,8 @@ Dec 11, 2026 · @Alia
 
 Ryze is a team knowledge tool for League of Legends coaching staff: drop in any file (VODs, debrief audio, notes, spreadsheets, notebook photos), and AI splits it into tagged insight cards that anyone on the team can search by asking a question.
 
+Visitors land on a public page at `/`. Hackathon judges open the app with an access code, and each code gets its own demo team.
+
 - **Hackathon:** Cloud9 x JetBrains "Sky's the Limit", **Category 2 (LoL): Macro Scouting and Draft Management System**, entered as a custom coaching innovation that removes spreadsheet chaos.
 - **Deadline:** 12 January 2027, 11:00am PST (13 January, 3:00am Malaysia time).
 - **Pitch line:** "Drop it in, ask it anything. Stop asking whoever wrote it. Ask Ryze."
@@ -34,6 +36,9 @@ The demo must show one complete loop: drop a file, watch it become insight cards
 - Ask Ryze: question box with cited answers that open the source or seek the VOD
 - VOD review screen: player, phase tabs, timeline with markers, events list, notes panel
 - Home dashboard, Library, Player and Opponent pages
+- Public landing page with the AsciiBrain hero animation
+- Access codes: anonymous sign-in plus a code, with a separate demo team per code
+- Coach and player roles, a template team to copy for each code, and upload limits on the hosted demo
 - Seed data so the demo works offline
 
 ### Stretch (only after the MVP loop works)
@@ -50,12 +55,12 @@ The demo must show one complete loop: drop a file, watch it become insight cards
 - Match outcome or draft prediction
 - Discord voice bot (Cloud9 debriefs are in person)
 - Native iOS app and widgets
-- User accounts beyond a single seeded team
-- Any Riot artwork, champion images or logos: use text names only
+- Email or password accounts, team invites and team management
+- Riot Games branding (the Riot logo, fist mark or wordmark). Game icons, such as lane positions, are fine
 
 ## Design system
 
-Ryze uses a light, calm dashboard style taken from the Huddly and Kintsugi references: grey page, white rounded cards, black pill buttons, and one lime accent for anything live or AI-related. The VOD review screen is the one dark screen.
+Ryze uses a light, calm dashboard style taken from the Huddly and Kintsugi references: a near-white page, white rounded cards, black text and black pill buttons. Purple is a slight accent only, and lavender tints take the place of neutral greys. There are no blue surfaces. The VOD review screen is the one dark screen.
 
 ### Typography
 
@@ -69,38 +74,78 @@ Ryze uses a light, calm dashboard style taken from the Huddly and Kintsugi refer
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--bg` | `#F2F2EF` | Page background |
+| `--bg` | `#FAF9FE` | Page background |
 | `--card` | `#FFFFFF` | Cards |
 | `--text` | `#111111` | Primary text |
-| `--muted` | `#6B6B6B` | Secondary text |
-| `--border` | `rgba(0,0,0,0.06)` | Hairlines |
-| `--primary` | `#111111` | Main buttons (pill, white text) |
-| `--accent` | `#D4F04A` | Live and AI states, small badges; text on it `#2A3300` |
-| `--ai-gradient` | `#E6F0FF` to `#F7F9FF` | Only on AI surfaces: Ask Ryze panel, "Up next" card |
+| `--muted` | `#66627C` | Secondary text and disabled labels; a purple-tinted grey |
+| `--border` | `#918DAF` | Edges of inputs and outline buttons, where the edge shows the control; the dark VOD screen uses `#686B77` |
+| `--separator` | `#E6E4F3` | Card edges, bar edges and list dividers; never the only sign of a control. The dark VOD screen uses `#2A2C32` |
+| `--primary` | `#111111` | Main buttons and avatar; white text. On the dark VOD screen: `#EDEDED` with `#0E0F11` text |
+| `--purple` | `#5A55ED` | Small accents: links, focus indicators, selected icons, status dots |
+| `--purple-strong` | `#3E3085` | Hover and pressed state of main buttons; text on badges |
+| `--purple-soft` | `#9AA0F8` | Non-text accents, including on the dark VOD screen; not normal text |
+| `--purple-tint` | `#ECEBFD` | Selected navigation, hovers, disabled buttons, chips, badges and AI suggestions |
+| `--surface-subtle` | `#F5F4FE` | Quiet fills: secondary buttons, skeletons, progress tracks |
+| `--brain-light` | `#DADFFC` | Lightest purple in the landing page brain, and the bubble bar hover |
 | `--win` / `--loss` | `#22A06B` / `#E5484D` | Wins, losses, stat changes only |
 
-Dark VOD screen: background `#0E0F11`, cards `#17181B`, text `#EDEDED`, same accent.
+Cards stay white with black text, including "Up next"; do not fill a whole card with colour. White text is used only on black, `--purple` or `--purple-strong`. On `--purple-tint`, use black text for navigation and `--purple-strong` for badges. `--purple-strong` on `--purple-soft` is 4.45:1, below the 4.5:1 WCAG AA threshold for normal text; keep purple-soft for non-text accents. Disabled buttons use a solid tint with `--muted` text, not reduced opacity, so they stay legible. Check text contrast and 3:1 non-text contrast for visible controls, focus indicators and selected states.
+
+Dark VOD screen: background `#0E0F11`, cards `#17181B`, text `#EDEDED`; preserve the dark surfaces and use `--purple-soft` for visible accents. GRID timeline markers are pale lavender (`--purple-tint`) and note markers are purple (`--purple`). Keep green and red exclusively for win/loss information.
 
 ### Shapes and spacing
 
 - Card radius 24px, inner elements 16px, buttons and badges fully rounded (pill)
-- Hairline borders, almost no shadows
+- Cards have a light `--separator` edge and a very faint shadow (`--card-shadow`); no other shadows
+- Bars that content scrolls under are translucent with a blur (`frosted`)
 - 8px spacing grid; card padding 20 to 24px
 - Icons: Lucide (comes with shadcn/ui), 16 to 20px, outline only
 
 ### Layout
 
-- Left sidebar (Kintsugi style): Home, Library, VODs, Players, Opponents, Insights, Settings; Players and Opponents expand to show items
-- Top bar: ⌘K search, notifications, avatar
-- Pill tabs inside pages (Huddly style)
-- Ask Ryze bar fixed bottom right: suggested question chips, text box, mic button
+- Bubble bar (`BubbleBar`): a floating vertical pill on the left, vertically centred, 16px from the edge; white, hairline border, soft shadow, fully rounded. Icon-only 40px round buttons: Home, Library, VODs, Players, Opponents, Insights, then after a gap Settings and Sign out. Active is a `--purple` circle with a white icon; hover is `--brain-light` with a `--purple-strong` icon. Every button has a tooltip, an aria-label and a focus ring
+- Players and Opponents open a popover beside the bar listing them (with lane icons for players), with View all, which opens the matching Library folder. The player role does not see Settings or Insights
+- Below 768px the bubble bar is a floating horizontal pill at the bottom of the screen, centred, 16px up; its tooltips and popovers open upwards. Pages leave room at the bottom so nothing sits under it
+- Header, inside the page on the same background with no border: the horizontal logo (28px) linking to `/app`, the Ask Ryze pill in the centre (up to 560px), then notifications and the avatar menu (active role, switch role, sign out). Below 768px the logo and icons share the first row and the pill takes a full-width row under them
+- Ask Ryze pill (`AskPill`) is the single entry point for asking and searching: sparkle, "Ask Ryze or search notes, files and players", a Ctrl K or ⌘K hint (which focuses it) and a mic button. Empty and focused, it suggests questions; while typing, its first row asks Ryze and a Results section lists matching players, opponents, files and insights. Answers open in `AskPanel`, a slide-over from the right
+- Ask Ryze pill details: the dropdown is a white card under the pill. Empty: "Try asking" with three suggested question chips. Typing: "Ask Ryze: <question>" first and selected, then Results (up to 5 each of players, opponents, files and insights, labelled by type); arrow keys move, Enter chooses, Escape clears then closes. The mic is disabled until voice input exists
+- AskPanel slides in from the right (full height, up to 448px wide): the question as the title, a loading skeleton, the answer in muted text, and Sources chips (VOD chips show the timestamp and open the VOD there)
+- Content sits beside the bubble bar (96px left padding from 768px up), up to 1440px wide and centred. Each page starts with its own heading block; Home greets by time of day ("Good morning", "Good afternoon" or "Good evening", then "Coach" or the player's name) with "Here's your team's day at a glance"
+- Home grid: first row Up next and the three stat tiles (four columns on wide screens, two on tablets, one on phones); second row today's schedule, last debrief highlights and action items (three columns on wide screens)
+- Processing tray: a floating card at the bottom right on desktop, and above the bubble bar on phones; collapsible, one row per file
+- Player roles are shown with lane position icons (`RoleIcon`), PNGs in `web/public/brand/lane-positions/`. Game icons like these are allowed; Riot Games branding is not
+- Settings uses grouped lists with inset dividers (iOS Settings style)
+- Segmented control with a sliding thumb for switching views inside a page, such as VOD phases
+- Empty areas show a quiet lavender panel that says what will appear there, not a dashed box
+- The landing page and access code screen have no bubble bar or header
+
+### Landing page
+
+- Hero: the horizontal logo with a light sweep, the headline "One mastermind for your whole team.", Try it now (to `/access`) and How it works; the AsciiBrain is on the right, or below the text on mobile
+- AsciiBrain: a 64 x 40 hand-set mask with shades 0 to 5, drawn on a canvas in JetBrains Mono. Characters scatter, assemble in about 2 seconds, then shimmer with a wave sweeping across. Capped at about 30fps, paused when off-screen or hidden, and still with reduced motion
+- Sections: how it works in three steps, demo video (`web/public/landing/demo.mp4`, or a placeholder), coaches and players, footer with the Riot Games disclaimer
+- Sections share one width and vertical rhythm (`landing-section`: 56px, 80px or 112px top and bottom) and rise into place once, staggered, as they scroll into view
+- A slim frosted bar with the logo and Try it now slides in after the hero
+- No Cloud9, JetBrains or Riot logos
+
+### Access code screen
+
+- One real text field drawn as a box per character, so pasting and screen readers work; dashes are added automatically and a complete code submits itself
+- A rejected code shakes once and explains why; an accepted one shows a tick, then opens the app
+- Someone already signed in can continue without a code
+
+### Motion
+
+- Movement eases with `--glide`, the iOS sheet curve; small confirmations use `--spring`, which overshoots slightly
+- Buttons shrink slightly while pressed
+- With reduced motion, nothing moves and all content shows straight away
 
 ### Interaction rules
 
-- AI-written text is grey with a sparkle icon until a coach approves it; approved text turns black
+- AI-written text is muted (`--muted`) with a sparkle icon until a coach approves it; approved text turns black
 - Every AI answer shows citation chips; a VOD citation opens the VOD and seeks to the timestamp
 - Dragging a file anywhere shows a full-page drop overlay
-- Processing tray shows each file's stage: Uploading, Transcribing, Reading, Tagging, Ready, or Failed
+- Processing tray shows each file's stage: Uploading, Transcribing, Reading, Tagging, Ready, Stored (kept without processing), or Failed
 - Copy: sentence case, short labels, no exclamation marks
 
 ## Tech stack and repo structure
@@ -112,6 +157,7 @@ A Next.js frontend talks to a Python FastAPI backend that runs the processing pi
 | IDE and agents | IntelliJ IDEA Ultimate with the Air plugin; Claude Code and Junie run inside Air (see Setup) |
 | Frontend | Next.js (App Router) + TypeScript + Tailwind CSS + shadcn/ui + Lucide icons |
 | Data fetching | TanStack Query; Server-Sent Events for processing progress |
+| Sign-in | Supabase Auth (anonymous sign-ins); access codes are redeemed by a Postgres function; FastAPI verifies the Supabase token |
 | Backend | Python 3.11+, FastAPI, SQLAlchemy 2, Alembic, managed with uv |
 | Database | Supabase (hosted Postgres 16 + pgvector), session pooler connection; browsed in IntelliJ's Database tool |
 | Media | ffmpeg (audio extraction, 720p review copies, thumbnail sprites, splitting) |
@@ -139,6 +185,7 @@ ryze/
       main.py
       config.py
       db.py
+      auth.py               checks the token, team and role on every request
       models.py
       media_types.py        accepted file extensions and their source kind
       schemas.py
@@ -160,7 +207,9 @@ ryze/
     tests/
   web/                      Next.js frontend
     app/
-      (dashboard)/
+      page.tsx              Landing page
+      access/               Access code screen
+      app/                  the signed-in app, served under /app
         page.tsx            Home
         library/
         vods/[id]/
@@ -170,32 +219,48 @@ ryze/
         settings/
       layout.tsx
     components/
-      shell/                Sidebar, TopBar, AskBar, DropOverlay, ProcessingTray
+      landing/              Hero, AsciiBrain, HowItWorks, DemoSection, RolesSection
+      access/               AccessForm
+      shell/                RequireSession, BubbleBar, TopBar, AskPill, AskPanel, AvatarMenu, Tour, DropOverlay, ProcessingTray
       cards/                InsightCard, StatTile, UpNextCard, FolderCard
       vod/                  VodPlayer, PhaseTabs, Timeline, EventsRail, NotesPanel
       ui/                   shadcn components
     lib/
       api.ts                typed API client
+      supabase.ts           Supabase client, for sign-in and access codes only
+      session.ts            access token, active role, redeeming a code
       tokens.css            design tokens
     public/fonts/           Satoshi files
 ```
 
 ## Data model
 
-Everything the team drops in is a `source`; the pipeline turns each source into `insights`, which are the unit people search, approve and share. All ids are UUIDs; every table has `created_at`.
+Everything the team drops in is a `source`; the pipeline turns each source into `insights`, which are the unit people search, approve and share. All ids are UUIDs; every table has `created_at`. Every table that holds team data has a `team_id`, and every query filters by it.
 
 | Table | Key fields | Notes |
 | --- | --- | --- |
-| `teams` | name | One seeded team for the hackathon |
+| `teams` | name, is\_template | One seeded dev team, at most one template team, and one team per used access code |
 | `players` | team\_id, ign, role (top, jungle, mid, bot, support) | Placeholder names like "Player Top" |
-| `opponents` | name, region | Fictional names like "Team Alpha" |
-| `events` | type (scrim, match, review, one\_on\_one), opponent\_id, starts\_at, ends\_at, gcal\_event\_id | Calendar entries; uploads link to one |
-| `sources` | kind (vod, audio, pdf, image, note, sheet), filename, storage\_backend (local, r2), object\_key, review\_key, thumbs\_key, mime, size\_bytes, duration\_seconds, quick\_hash (unique), upload\_id, status (uploading, queued, processing, ready, failed), stage, error, event\_id, uploaded\_by | One row per dropped file; quick\_hash finds files already uploaded; upload\_id is set only while uploading |
-| `transcripts` | source\_id, text, segments (JSON: start, end, text) | Audio and VOD only |
-| `insights` | source\_id, text, summary, player\_ids, opponent\_id, phase (draft, early, mid, late), topic, vod\_seconds, author (ai, human), status (suggested, approved), embedding vector(384) | The card people see |
-| `action_items` | insight\_id, player\_id, text, due\_date, done | From debriefs |
-| `vod_markers` | source\_id, seconds, kind (event, note), label, insight\_id | Dots on the VOD timeline |
-| `glossary_terms` | term, aliases (list) | Esports dictionary for transcript correction |
+| `opponents` | team\_id, name, region | Fictional names like "Team Alpha" |
+| `events` | team\_id, type (scrim, match, review, one\_on\_one), opponent\_id, starts\_at, ends\_at, gcal\_event\_id | Calendar entries; uploads link to one |
+| `sources` | team\_id, kind (vod, audio, pdf, image, note, sheet), filename, storage\_backend (local, r2), object\_key, review\_key, thumbs\_key, mime, size\_bytes, duration\_seconds, quick\_hash (unique per team), upload\_id, status (uploading, queued, processing, ready, stored, failed), stage, error, event\_id, uploaded\_by, player\_id | One row per dropped file; player\_id is the player it is about; quick\_hash finds files already uploaded; upload\_id is set only while uploading |
+| `transcripts` | team\_id, source\_id, text, segments (JSON: start, end, text) | Audio and VOD only |
+| `insights` | team\_id, source\_id, text, summary, player\_ids, opponent\_id, phase (draft, early, mid, late), topic, vod\_seconds, author (ai, human), status (suggested, approved), visibility (team, staff\_only), embedding vector(384) | The card people see |
+| `action_items` | team\_id, insight\_id, player\_id, text, due\_date, done | From debriefs |
+| `vod_markers` | team\_id, source\_id, seconds, kind (event, note), label, insight\_id | Dots on the VOD timeline |
+| `vod_drawings` | team\_id, source\_id, seconds, label, shapes (JSON), created\_by | Saved drawings on a VOD frame |
+| `glossary_terms` | team\_id, term (unique per team), aliases (list) | Esports dictionary for transcript correction |
+| `access_codes` | code\_hash, label, team\_id (empty until first use), uses, max\_uses (default 5), expires\_at, revoked | Only a bcrypt hash of each code is stored |
+| `redeem_attempts` | user\_id, success | Limits wrong codes to 5 per user in 10 minutes |
+| `memberships` | user\_id (Supabase auth user), team\_id, role (coach, player), player\_id, tour\_done | A user belongs to one team and can hold both roles |
+
+Access codes live in the database, not in FastAPI:
+
+- `create_access_codes(count, prefix, last_day, for_dev_team, uses_per_code)`: run in the Supabase SQL Editor; returns the codes once.
+- `redeem_access_code(code)`: called by the browser after anonymous sign-in. The first use creates a team and copies the template team into it. Later users of the code join the same team. Errors are returned as `{error, message}`, so failed attempts are still counted.
+- `clone_template_team(new_team_id)`: copies rows with new ids. Copied sources keep the same object keys, so media is never duplicated.
+
+Row level security is on for every table with no policies, so browser keys cannot read or write tables. The app reads data only through FastAPI.
 
 Object keys in storage: `sources/{source_id}/original.{ext}`, `vods/{source_id}/review.mp4`, `vods/{source_id}/thumbs.jpg`.
 
@@ -209,18 +274,20 @@ Each page starts with placeholder content from seed data; a placeholder is any b
 
 | Route | Page | Main content |
 | --- | --- | --- |
-| `/` | Home | Greeting; "Up next" card with Prep brief and Drop files buttons; 3 stat tiles (VOD hours processed, insights captured, open action items); today's schedule; highlights from last debrief; action items by player |
-| `/library` | Library | Folder cards: Scrims, Matches, Opponents, Players, Draft, Patch notes; right info panel with tags and linked files |
-| `/library/[folder]` | Folder | Source list with status, filters by kind, player, opponent, topic |
-| `/vods/[id]` | VOD review (dark) | Video player; phase tabs (Draft, Early, Mid, Late); timeline with event and note markers; events list on the right; notes panel with add-note at current time |
-| `/players/[id]` | Player | Insights and action items tagged to this player; 1:1 prep view |
-| `/opponents/[id]` | Opponent | Everything saved about this opponent; prep brief |
-| `/insights` | Insights | Review queue of suggested cards; recurring topics; action-item progress per player |
-| `/settings` | Settings | Glossary editor; speech-to-text engine; integrations (Google Calendar, Discord) as placeholders; storage used against 10 GB, with a warning from 80% |
+| `/` | Landing | Hero with the AsciiBrain, how it works, demo video, coaches and players, footer |
+| `/access` | Access code | One code field drawn as character boxes; signs in anonymously and joins the team |
+| `/app` | Home | Greeting; "Up next" card with Prep brief and Drop files buttons; 3 stat tiles (VOD hours processed, insights captured, open action items); today's schedule; highlights from last debrief; action items by player |
+| `/app/library` | Library | Folder cards: Scrims, Matches, Opponents, Players, Draft, Patch notes; right info panel with tags and linked files |
+| `/app/library/[folder]` | Folder | Source list with status, filters by kind, player, opponent, topic |
+| `/app/vods/[id]` | VOD review (dark) | Video player; phase tabs (Draft, Early, Mid, Late); timeline with event and note markers; events list on the right; notes panel with add-note at current time |
+| `/app/players/[id]` | Player | Insights and action items tagged to this player; 1:1 prep view |
+| `/app/opponents/[id]` | Opponent | Everything saved about this opponent; prep brief |
+| `/app/insights` | Insights | Review queue of suggested cards; recurring topics; action-item progress per player |
+| `/app/settings` | Settings | Glossary editor; speech-to-text engine; integrations (Google Calendar, Discord) as placeholders; storage used in the whole bucket against R2's 10 GB free plan, with a warning from 80% (each team can also upload at most 2 GB) |
 
 ### Shared components
 
-- `Sidebar`, `TopBar` (⌘K search), `AskBar` (chips, input, mic), `AskPanel` (answer plus citation chips)
+- `BubbleBar` (floating navigation), `TopBar` (the header inside the page), `AskPill` (ask or search, chips, results, mic), `AskPanel` (slide-over with the answer and citation chips), `AvatarMenu`, `Tour`
 - `DropOverlay` (full-page drag target), `ProcessingTray` (per-file stage list)
 - `InsightCard` (text, tags, source, timestamp, AI or approved state, approve and edit buttons)
 - `StatTile`, `UpNextCard`, `ScheduleList`, `ActionItemList`, `FolderCard`, `InfoPanel`
@@ -228,21 +295,27 @@ Each page starts with placeholder content from seed data; a placeholder is any b
 
 ### API endpoints
 
+Every endpoint except `/health` needs a Supabase access token (`Authorization: Bearer`) and the active role (`X-Ryze-Role: coach` or `player`), and returns only the caller's team data. Another team's ids return 404. The two local-storage endpoints use a signed, expiring URL instead, because video tags and direct uploads cannot send headers. Redeeming an access code is a Supabase function, not an endpoint.
+
 | Method and path | Purpose | Stub behaviour |
 | --- | --- | --- |
 | `GET /health` | Health check | Returns ok |
 | `POST /uploads/init` | `{filename, size_bytes, mime, quick_hash}`: creates a source and returns upload\_id, part size (16 MB) and a PUT URL per part; returns the existing source if quick\_hash matches | Same flow; with local storage, part URLs point at the API |
-| `POST /uploads/complete` | `{source_id, parts: [{part_number, etag}]}`: joins the parts, sets status queued, starts the pipeline | Runs stub pipeline |
+| `POST /uploads/complete` | `{source_id, parts: [{part_number, etag}], process}`: joins the parts. With `process` true (the default) it sets status queued and starts the pipeline; with false it sets status stored. Only coaches may send false | Runs stub pipeline |
 | `POST /uploads/abort` | `{source_id}`: cancels the upload and marks the source failed | Same |
 | `PUT /uploads/{id}/parts/{n}` | Receives one part; local storage only | Writes to STORAGE\_DIR |
+| `GET /me` | Team name, the roles held, the player in the player role, and whether each role has seen the tour | From database |
+| `POST /me/tour` | `{role}`: remembers the tour was seen in that role | Updates row |
 | `GET /files/{key}` | Serves a stored file with range support; local storage only | Reads from STORAGE\_DIR |
 | `GET /storage/usage` | Total bytes stored, the 10 GB limit and the 80% warning | Size of the local folder |
-| `GET /sources` | List sources with filters | From database |
-| `GET /sources/{id}` | One source with transcript and insights | From database |
-| `GET /sources/{id}/progress` | Server-Sent Events of stage changes | Fake stages, 1 to 2 seconds each |
+| `GET /sources` | List sources, newest first; filter by kind, status, player. Players get only files tagged to them | From database |
+| `GET /sources/{id}` | One source with transcript and the insights the caller may see | From database |
+| `GET /sources/{id}/progress` | Server-Sent Events: `{status, stage, error}` now and at each change, ending at ready, stored or failed. Read with fetch, since EventSource cannot send the sign-in headers | Stub stages take about `STUB_STAGE_SECONDS` (1.5) each |
+| `POST /sources/{id}/process` | Coach only: process a stored file, or try a failed one again | Runs stub pipeline |
 | `GET /insights` | List insights; filter by player, opponent, topic, status | From database |
 | `PATCH /insights/{id}` | Edit text or tags, approve | Updates row |
-| `POST /ask` | Question plus scope (all, player, opponent, date range); returns answer and citations | Returns a fixed answer citing 2 seeded insights |
+| `GET /search?q=` | Keyword search for the Ask Ryze pill: players, opponents, files and insights the caller may see, up to 5 each | From database |
+| `POST /ask` | Question plus scope (all, player, opponent, date range); returns answer and citations | Returns a fixed answer citing 2 insights the caller may see (built early, with the layout revamp) |
 | `GET /vods/{id}/playback` | Presigned URL (1 hour) for the review copy, or the original without one | URL of the local file |
 | `GET /vods/{id}/markers` | Event and note markers for the timeline | Seeded markers |
 | `POST /vods/{id}/notes` | Add a note at a timestamp | Creates human insight and marker |
@@ -284,7 +357,7 @@ Both files hold the same text, so the two agents follow the same rules.
 - Every AI service (Transcriber, LLM, Embedder, OCR) has an interface and a Stub, selected by USE_STUBS (default true).
 - Keep the app runnable after every step.
 - Follow the design system exactly: fonts, colour tokens, radii, sentence-case copy.
-- No Riot artwork, champion images or logos. Fictional team and player names only.
+- League of Legends game icons (such as lane position and champion icons) are fine. No Riot Games branding: no Riot logo, fist mark or wordmark. Fictional team and player names only.
 - Mac and Windows must both work: cross-platform paths and scripts.
 - Do not add features outside the brief. Ask when unclear.
 - End each step with: what was built, how to run it, and how to verify it.
@@ -324,7 +397,7 @@ Eleven steps take Ryze from an empty folder to a demo-ready skeleton; steps 1 to
 ### Step 1: Repo and infrastructure (Claude Code)
 
 ```
-Step 1. Create the repo structure from the brief (api/, web/, docs/, .env.example). The database is a Supabase project (hosted Postgres 16 + pgvector): Supabase project created, vector extension enabled, DATABASE_URL set in .env. Add .env.example with DATABASE_URL (Supabase session pooler format), USE_STUBS=true, OPENROUTER_API_KEY=, DEEPGRAM_API_KEY=, STORAGE_BACKEND=local, STORAGE_DIR=./storage, R2_ACCOUNT_ID=, R2_ACCESS_KEY_ID=, R2_SECRET_ACCESS_KEY=, R2_BUCKET=, DISCORD_WEBHOOK_URL=, GOOGLE_CLIENT_ID=, GOOGLE_CLIENT_SECRET=. Add a root README with setup for Mac and Windows (uv, Node 20+, ffmpeg) and the Supabase database setup. Add .gitignore for Python, Node, storage/ and .env.
+Step 1. Create the repo structure from the brief (api/, web/, docs/, .env.example). The database is a Supabase project (hosted Postgres 16 + pgvector): Supabase project created, vector extension enabled, DATABASE_URL set in .env. Add .env.example with DATABASE_URL (Supabase session pooler format), USE_STUBS=true, OPENROUTER_API_KEY=, DEEPGRAM_API_KEY=, STORAGE_BACKEND=local, STORAGE_DIR=./storage, R2_ACCOUNT_ID=, R2_ACCESS_KEY_ID=, R2_SECRET_ACCESS_KEY=, R2_BUCKET=, DISCORD_WEBHOOK_URL=, GOOGLE_CLIENT_ID=, GOOGLE_CLIENT_SECRET=. Add a root README with setup for Mac and Windows (uv, Node 22+, ffmpeg) and the Supabase database setup. Add .gitignore for Python, Node, storage/ and .env.
 ```
 
 - [ ] Supabase project created, vector extension enabled, DATABASE_URL set in .env
@@ -359,6 +432,17 @@ Media processing (prepare_media), in a temp folder that is always deleted, inclu
 - [ ] Progress stream shows each stage in order
 - [ ] A corrupt file ends in `failed` with a readable error
 
+Built (with stubs):
+
+- `app/services/`: `Transcriber`, `LLM`, `Embedder` and `OCR` interfaces with stubs, chosen by `USE_STUBS`. With stubs each stage pauses about `STUB_STAGE_SECONDS` so progress is visible.
+- `app/pipeline/`: `stages.py` (detect_kind, prepare_media, extract, transcribe, correct_with_glossary, split_into_insights, tag, embed, save), `runner.py` (background runs, status and stage saved at each step, readable errors, temp folder always removed) and `progress.py` (events for progress streams).
+- VODs and audio run detect_kind, prepare_media, transcribe, correct_with_glossary, split_into_insights, tag, embed, save. PDFs, sheets, notes and images run detect_kind, extract, then the same last five.
+- `sources.stage` holds the current stage; when a file fails, it keeps the stage that failed and `error` explains it. A file that fails processing keeps its original, still counts toward the 2 GB, and can be processed again.
+- New cards are AI-suggested and team-visible, so players see them once a coach approves. A file tagged to a player tags every card with that player. VOD cards with a time also get a note marker.
+- Store only: coaches can upload a file without processing it (status `stored`) and process it later with `POST /sources/{id}/process`. Players' uploads are always processed.
+- When the API starts, files left queued or processing by a stopped server are marked failed ("Processing was interrupted").
+- ffmpeg must be installed for VODs and audio; without it they fail with a message saying so.
+
 ### Step 4: Frontend shell and design system (Claude Code)
 
 ```
@@ -367,12 +451,27 @@ Step 4. In web/, create a Next.js App Router project with TypeScript, Tailwind a
 
 - [ ] Every route loads with sidebar, top bar and placeholders
 - [ ] Fonts and colours match the brief; no default shadcn blue
-- [ ] cmd+K (Ctrl+K on Windows) opens the search dialog
+- [ ] cmd+K (Ctrl+K on Windows) focuses the Ask Ryze pill
+
+### Step 4b: Landing page, access codes and roles (Claude Code)
+
+Built in parts, each planned and approved before it starts.
+
+- **Part A, landing page (built):** the app moved under `/app`; `/` is the landing page with the AsciiBrain; `/access` is the access code screen.
+- **Part B, access codes and team scoping (built):** the tables and SQL functions in Data model, row level security, anonymous sign-in, the access code form, token and role checks in FastAPI, and `team_id` on every query. Until Part C, everyone enters as a coach.
+- **Part C, template team, roles and limits (built):** the "Ryze Demo" template team in `api/template/data`, built by `scripts/build_template.py`, with media added later in `api/template/media`; copies move their dates forward. A role picker after the code, an avatar menu to switch roles or sign out, and a three-card tour per role. Coach and player rules live in `app/permissions.py`: every new insight or action item query goes through `visible_insights` or `visible_action_items`, and coach-only endpoints use `CoachMember`. Uploads allow 500 MB per file and 2 GB per team, and players upload only audio, images and notes (.md, .txt) tagged to themselves. `GET /me` and `POST /me/tour` serve the picker and tour.
+
+Checks:
+
+- [ ] A dev code from `create_access_codes` opens the seeded team at `/app`
+- [ ] A wrong code shows a friendly error, and the sixth try in 10 minutes is refused
+- [ ] Opening `/app` signed out leads to `/access`
+- [ ] `uv run pytest` passes, including the access code and team scoping tests
 
 ### Step 5: Home dashboard (Junie)
 
 ```
-Step 5. Implement GET /stats/home and GET /calendar/upcoming in the API from seed data. Build the Home page to match the brief and the Huddly reference: greeting with the coach name and a one-line summary, UpNextCard (AI gradient background, opponent, time, Prep brief and Drop files pill buttons), 3 StatTiles with change badges, ScheduleList for today, Highlights card from the latest debrief, ActionItemList grouped by player with checkboxes that PATCH the item. Loading skeletons and empty states for each card.
+Step 5. Implement GET /stats/home and GET /calendar/upcoming in the API from seed data. Build the Home page to match the brief and the Huddly reference: greeting with the coach name and a one-line summary, UpNextCard (white card with black text and a small purple dot by the label, opponent, time, Prep brief and Drop files pill buttons), 3 StatTiles with change badges, ScheduleList for today, Highlights card from the latest debrief, ActionItemList grouped by player with checkboxes that PATCH the item. Loading skeletons and empty states for each card.
 ```
 
 - [ ] Home shows seeded data and matches the reference layout
@@ -381,7 +480,7 @@ Step 5. Implement GET /stats/home and GET /calendar/upcoming in the API from see
 ### Step 6: Drop zone and processing tray (Claude Code)
 
 ```
-Step 6. Build DropOverlay: dragging files anywhere in the app shows a full-page overlay; dropping uploads them with the flow below. Also open a file picker from the Drop files button. Build ProcessingTray (bottom left or as a panel): one row per file with name, kind icon, and the current stage from the SSE progress stream (Uploading, Transcribing, Reading, Tagging, Ready, Failed), with the upload percentage while uploading. When a file is ready, show a toast with a link to its new insights and refresh the relevant queries.
+Step 6. Build DropOverlay: dragging files anywhere in the app shows a full-page overlay; dropping uploads them with the flow below. Also open a file picker from the Drop files button. Build ProcessingTray (bottom left or as a panel): one row per file with name, kind icon, and the current stage from the SSE progress stream (Uploading, Transcribing, Reading, Tagging, Ready, Failed), with the upload percentage while uploading. When a file is ready, show a toast with a link to its new insights and refresh the relevant queries. Coaches choose per drop whether files are processed (transcribed, read and tagged) or stored only; players' files are always processed. Follow progress with GET /sources/{id}/progress read through fetch. Map stages to labels: prepare_media and transcribe are Transcribing; detect_kind and extract are Reading; correct_with_glossary, split_into_insights, tag, embed and save are Tagging.
 
 Upload flow (lib/uploads.ts), the same for local storage and R2:
 - Compute quick_hash in the browser: SHA-256, in lowercase hex, of the file size as a decimal string, then the first 8 MB, then the last 8 MB (the two overlap for small files).
@@ -393,21 +492,22 @@ Upload flow (lib/uploads.ts), the same for local storage and R2:
 - [ ] Dropping 3 different file types shows 3 rows moving through stages to Ready
 - [ ] The tray shows upload percentage, and dropping the same file again reuses the existing source
 - [ ] New insights appear in the app without a manual refresh
+- [ ] A coach can drop a file as Store only; its row ends at Stored, and a player is never offered the choice
 
 ### Step 7: VOD review screen (Junie)
 
 ```
-Step 7. Build /vods/[id] as the dark screen from the brief. VodPlayer uses an HTML video element playing the URL from GET /vods/{id}/playback; fetch a new URL if it expires. PhaseTabs (Draft, Early 0-14, Mid 14-25, Late 25+) seek the video. Timeline under the player shows event markers and note markers in two colours from GET /vods/{id}/markers, with a playhead; clicking a marker seeks. EventsRail on the right lists events in order with win or loss colouring. NotesPanel lists insights for this VOD sorted by time; Add note captures the current time and calls POST /vods/{id}/notes. Support ?t=seconds in the URL to start at a timestamp. Show timestamps in JetBrains Mono.
+Step 7. Build /app/vods/[id] as the dark screen from the brief. VodPlayer uses an HTML video element playing the URL from GET /vods/{id}/playback; fetch a new URL if it expires. PhaseTabs (Draft, Early 0-14, Mid 14-25, Late 25+) seek the video. Timeline under the player shows GRID event markers in pale lavender and note markers in purple from GET /vods/{id}/markers, with a playhead; clicking a marker seeks. EventsRail on the right lists events in order with win or loss colouring. NotesPanel lists insights for this VOD sorted by time; Add note captures the current time and calls POST /vods/{id}/notes. Support ?t=seconds in the URL to start at a timestamp. Show timestamps in JetBrains Mono.
 ```
 
 - [ ] Clicking a marker, an event or a note seeks the video
-- [ ] `/vods/<id>?t=860` opens at 14:20
+- [ ] `/app/vods/<id>?t=860` opens at 14:20
 - [ ] A new note appears as a marker immediately
 
 ### Step 8: Library, insights, players, opponents and Ask Ryze (stub) (Claude Code)
 
 ```
-Step 8. Build Library with FolderCards and an InfoPanel, and folder pages with a filterable source list. Build InsightCard with the AI state (grey text, sparkle icon, Approve and Edit buttons) and approved state; wire PATCH /insights/{id}. Build /insights with the review queue of suggested cards. Build player and opponent pages from GET /insights filters, with a prep view. Implement POST /ask returning the stub answer with citations. Build AskBar (suggested chips: What did we note about Team Alpha?, Show Player Jungle's action items, Summarise last debrief) and AskPanel showing the answer with citation chips; a VOD citation navigates to /vods/[id]?t=seconds, others open the source.
+Step 8. Build Library with FolderCards and an InfoPanel, and folder pages with a filterable source list. Build InsightCard with the AI state (grey text, sparkle icon, Approve and Edit buttons) and approved state; wire PATCH /insights/{id}. Build /app/insights with the review queue of suggested cards. Build player and opponent pages from GET /insights filters, with a prep view. POST /ask (stub), AskPill and AskPanel already exist from the layout revamp: point the non-VOD citation chips and search results at the source pages built here.
 ```
 
 - [ ] Approving a card changes its style and removes it from the queue

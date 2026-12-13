@@ -15,11 +15,13 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -31,13 +33,16 @@ EMBEDDING_DIM = 384
 ROLES = ("top", "jungle", "mid", "bot", "support")
 EVENT_TYPES = ("scrim", "match", "review", "one_on_one")
 SOURCE_KINDS = ("vod", "audio", "pdf", "image", "note", "sheet")
-SOURCE_STATUSES = ("uploading", "queued", "processing", "ready", "failed")
+# stored: kept without processing, which a coach can start later
+SOURCE_STATUSES = ("uploading", "queued", "processing", "ready", "stored", "failed")
 STORAGE_BACKENDS = ("local", "r2")
 PHASES = ("draft", "early", "mid", "late")
 TOPICS = ("laning", "vision", "objectives", "teamfight", "rotation", "draft", "communication", "mental")
 AUTHORS = ("ai", "human")
 INSIGHT_STATUSES = ("suggested", "approved")
 MARKER_KINDS = ("event", "note")
+VISIBILITIES = ("team", "staff_only")
+MEMBER_ROLES = ("coach", "player")
 
 
 def one_of(column: str, values: tuple[str, ...], name: str) -> CheckConstraint:
@@ -53,11 +58,29 @@ def created_at_col() -> Mapped[datetime]:
     return mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+def team_fk() -> Mapped[uuid.UUID]:
+    return mapped_column(
+        UUID(as_uuid=True), ForeignKey("teams.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+
+
 class Team(Base):
     __tablename__ = "teams"
+    __table_args__ = (
+        Index(
+            "uq_teams_one_template",
+            "is_template",
+            unique=True,
+            postgresql_where=text("is_template"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = uuid_pk()
     name: Mapped[str] = mapped_column(String(200), nullable=False)
+    # The one team that access codes copy for each judge
+    is_template: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     created_at: Mapped[datetime] = created_at_col()
 
 
@@ -66,9 +89,7 @@ class Player(Base):
     __table_args__ = (one_of("role", ROLES, "ck_players_role"),)
 
     id: Mapped[uuid.UUID] = uuid_pk()
-    team_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("teams.id", ondelete="CASCADE"), nullable=False, index=True
-    )
+    team_id: Mapped[uuid.UUID] = team_fk()
     ign: Mapped[str] = mapped_column(String(100), nullable=False)
     role: Mapped[str] = mapped_column(String(20), nullable=False)
     created_at: Mapped[datetime] = created_at_col()
@@ -78,6 +99,7 @@ class Opponent(Base):
     __tablename__ = "opponents"
 
     id: Mapped[uuid.UUID] = uuid_pk()
+    team_id: Mapped[uuid.UUID] = team_fk()
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     region: Mapped[str | None] = mapped_column(String(50))
     created_at: Mapped[datetime] = created_at_col()
@@ -88,6 +110,7 @@ class Event(Base):
     __table_args__ = (one_of("type", EVENT_TYPES, "ck_events_type"),)
 
     id: Mapped[uuid.UUID] = uuid_pk()
+    team_id: Mapped[uuid.UUID] = team_fk()
     type: Mapped[str] = mapped_column(String(20), nullable=False)
     opponent_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("opponents.id", ondelete="SET NULL"), index=True
@@ -104,10 +127,11 @@ class Source(Base):
         one_of("kind", SOURCE_KINDS, "ck_sources_kind"),
         one_of("status", SOURCE_STATUSES, "ck_sources_status"),
         one_of("storage_backend", STORAGE_BACKENDS, "ck_sources_storage_backend"),
-        UniqueConstraint("quick_hash", name="uq_sources_quick_hash"),
+        UniqueConstraint("team_id", "quick_hash", name="uq_sources_team_quick_hash"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
+    team_id: Mapped[uuid.UUID] = team_fk()
     kind: Mapped[str] = mapped_column(String(20), nullable=False)
     filename: Mapped[str] = mapped_column(String(500), nullable=False)
     storage_backend: Mapped[str] = mapped_column(
@@ -131,6 +155,10 @@ class Source(Base):
         UUID(as_uuid=True), ForeignKey("events.id", ondelete="SET NULL"), index=True
     )
     uploaded_by: Mapped[str | None] = mapped_column(String(200))
+    # The player the file is about. Players can upload only files tagged to themselves.
+    player_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("players.id", ondelete="SET NULL"), index=True
+    )
     created_at: Mapped[datetime] = created_at_col()
 
 
@@ -138,6 +166,7 @@ class Transcript(Base):
     __tablename__ = "transcripts"
 
     id: Mapped[uuid.UUID] = uuid_pk()
+    team_id: Mapped[uuid.UUID] = team_fk()
     source_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("sources.id", ondelete="CASCADE"), nullable=False, index=True
     )
@@ -154,9 +183,11 @@ class Insight(Base):
         one_of("topic", TOPICS, "ck_insights_topic"),
         one_of("author", AUTHORS, "ck_insights_author"),
         one_of("status", INSIGHT_STATUSES, "ck_insights_status"),
+        one_of("visibility", VISIBILITIES, "ck_insights_visibility"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
+    team_id: Mapped[uuid.UUID] = team_fk()
     source_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("sources.id", ondelete="CASCADE"), nullable=False, index=True
     )
@@ -175,6 +206,9 @@ class Insight(Base):
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="suggested", server_default="suggested"
     )
+    visibility: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="team", server_default="team"
+    )
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))
     created_at: Mapped[datetime] = created_at_col()
 
@@ -183,6 +217,7 @@ class ActionItem(Base):
     __tablename__ = "action_items"
 
     id: Mapped[uuid.UUID] = uuid_pk()
+    team_id: Mapped[uuid.UUID] = team_fk()
     insight_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("insights.id", ondelete="CASCADE"), nullable=False, index=True
     )
@@ -200,6 +235,7 @@ class VodMarker(Base):
     __table_args__ = (one_of("kind", MARKER_KINDS, "ck_vod_markers_kind"),)
 
     id: Mapped[uuid.UUID] = uuid_pk()
+    team_id: Mapped[uuid.UUID] = team_fk()
     source_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("sources.id", ondelete="CASCADE"), nullable=False, index=True
     )
@@ -214,10 +250,74 @@ class VodMarker(Base):
 
 class GlossaryTerm(Base):
     __tablename__ = "glossary_terms"
+    __table_args__ = (UniqueConstraint("team_id", "term", name="uq_glossary_terms_team_term"),)
 
     id: Mapped[uuid.UUID] = uuid_pk()
-    term: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    team_id: Mapped[uuid.UUID] = team_fk()
+    term: Mapped[str] = mapped_column(String(100), nullable=False)
     aliases: Mapped[list[str]] = mapped_column(
         ARRAY(String(100)), nullable=False, default=list, server_default="{}"
     )
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class VodDrawing(Base):
+    __tablename__ = "vod_drawings"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    team_id: Mapped[uuid.UUID] = team_fk()
+    source_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sources.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    seconds: Mapped[int] = mapped_column(Integer, nullable=False)
+    label: Mapped[str | None] = mapped_column(String(500))
+    shapes: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class AccessCode(Base):
+    """Created and redeemed by SQL functions in the database (migration 0003), not by the API."""
+
+    __tablename__ = "access_codes"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    code_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    label: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
+    # Empty until the first use, which creates the team
+    team_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("teams.id", ondelete="SET NULL"), index=True
+    )
+    uses: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    max_uses: Mapped[int] = mapped_column(Integer, nullable=False, default=5, server_default="5")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class RedeemAttempt(Base):
+    __tablename__ = "redeem_attempts"
+    __table_args__ = (Index("ix_redeem_attempts_user_created", "user_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    success: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class Membership(Base):
+    __tablename__ = "memberships"
+    __table_args__ = (
+        one_of("role", MEMBER_ROLES, "ck_memberships_role"),
+        UniqueConstraint("user_id", "team_id", "role", name="uq_memberships_user_team_role"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)  # Supabase auth user
+    team_id: Mapped[uuid.UUID] = team_fk()
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    player_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("players.id", ondelete="SET NULL"), index=True
+    )
+    tour_done: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     created_at: Mapped[datetime] = created_at_col()

@@ -6,29 +6,45 @@
 
 :root {
   /* Colour tokens (light theme) */
-  --bg: #f2f2ef;
+  --bg: #faf9fe;
   --card: #ffffff;
   --text: #111111;
-  --muted: #6b6b6b;
-  --border: rgba(0, 0, 0, 0.06);
+  --muted: #66627c;
+  --border: #918daf; /* inputs and outline buttons, where the edge shows the control */
+  --separator: #e6e4f3; /* card edges and list dividers */
   --primary: #111111;
   --primary-text: #ffffff;
-  --accent: #d4f04a; /* live and AI states, small badges */
-  --accent-text: #2a3300;
-  --ai-gradient-from: #e6f0ff;
-  --ai-gradient-to: #f7f9ff;
-  --ai-gradient: linear-gradient(180deg, var(--ai-gradient-from), var(--ai-gradient-to));
+  --primary-hover: var(--purple-strong);
+  --purple: #5a55ed;
+  --purple-strong: #3e3085;
+  --purple-soft: #9aa0f8;
+  --purple-tint: #ecebfd;
+  --ring: var(--purple);
+  --invalid: var(--purple-strong);
+  --destructive: var(--purple-strong);
+  --destructive-text: #ffffff;
+  --brain-light: #dadffc; /* lightest purple in the landing page brain; also the bubble bar hover */
   --win: #22a06b;
   --loss: #e5484d;
 
-  /* Surfaces for hover and inputs, derived from the palette above */
-  --surface-subtle: #f7f7f5;
-  --surface-hover: #ececea;
+  /* Supporting surfaces */
+  --surface-subtle: #f5f4fe;
+  --surface-hover: var(--purple-tint);
+  --surface-foreground: var(--text);
 
   /* Shapes */
   --card-radius: 24px;
   --inner-radius: 16px;
   --pill-radius: 9999px;
+
+  --card-shadow: 0 1px 2px rgb(62 48 133 / 0.04), 0 8px 24px rgb(62 48 133 / 0.04);
+
+  /* Motion: a spring with a slight overshoot, and the iOS sheet curve */
+  --spring: linear(
+    0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.041, 1.05 24.6%, 1.046 28%,
+    1.01 37.8%, 0.998 45.5%, 0.999 60%, 1
+  );
+  --glide: cubic-bezier(0.32, 0.72, 0, 1);
 
   /* Spacing grid */
   --space: 8px;
@@ -40,9 +56,15 @@
   --card: #17181b;
   --text: #ededed;
   --muted: #8b8d93; /* not in the brief; a mid grey that reads on #17181B */
-  --border: rgba(255, 255, 255, 0.08);
+  --border: #686b77;
+  --separator: #2a2c32;
+  --card-shadow: none;
   --primary: #ededed;
   --primary-text: #0e0f11;
+  --primary-hover: var(--purple-soft);
+  --ring: var(--purple-soft);
+  --invalid: var(--purple-soft);
   --surface-subtle: #1e1f23;
   --surface-hover: #25272b;
+  --surface-foreground: var(--text);
 }

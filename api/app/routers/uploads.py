@@ -9,15 +9,18 @@ import os
 import uuid
 from urllib.parse import urljoin
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from sqlalchemy import select
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.auth import CurrentMember, Member
 from app.config import get_settings
 from app.db import get_db
 from app.media_types import FILE_TYPES, extension
-from app.models import Source
+from app.models import Player, Source
+from app.permissions import upload_player_id
+from app.pipeline.runner import run_pipeline
 from app.schemas import (
     SourceOut,
     UploadAbortIn,
@@ -32,21 +35,60 @@ from app.services.storage import (
     StorageError,
     get_storage,
     original_key,
+    valid_signature,
 )
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/uploads", tags=["uploads"])
+signed_router = APIRouter(prefix="/uploads", tags=["uploads"])
 
 
 def part_count(size_bytes: int) -> int:
     return -(-size_bytes // PART_SIZE)
 
 
-def get_source_locked(db: Session, source_id: uuid.UUID) -> Source:
-    source = db.scalar(select(Source).where(Source.id == source_id).with_for_update())
+def get_source_locked(db: Session, source_id: uuid.UUID, member: Member) -> Source:
+    """A source of the member's team. Players can only reach the files tagged to them."""
+    statement = select(Source).where(Source.id == source_id, Source.team_id == member.team_id)
+    if member.role != "coach":
+        statement = statement.where(Source.player_id == member.player_id)
+    source = db.scalar(statement.with_for_update())
     if source is None:
         raise HTTPException(404, "Source not found")
     return source
+
+
+def format_size(size_bytes: float) -> str:
+    gb = size_bytes / 1024**3
+    return f"{gb:.1f} GB" if gb >= 1 else f"{size_bytes / 1024**2:.0f} MB"
+
+
+def team_upload_bytes(db: Session, team_id: uuid.UUID, except_id: uuid.UUID | None) -> int:
+    """Bytes the team has uploaded itself. Template media copied into the team doesn't count."""
+    statement = select(func.coalesce(func.sum(Source.size_bytes), 0)).where(
+        Source.team_id == team_id,
+        Source.object_key.startswith("sources/"),
+        # Failed uploads were deleted; files that failed processing are still stored.
+        or_(Source.status != "failed", Source.stage != "failed"),
+    )
+    if except_id is not None:
+        statement = statement.where(Source.id != except_id)
+    return db.scalar(statement)
+
+
+def check_limits(db: Session, team_id: uuid.UUID, size_bytes: int, except_id: uuid.UUID | None) -> None:
+    settings = get_settings()
+    max_file = settings.max_file_mb * 1024**2
+    if size_bytes > max_file:
+        raise HTTPException(413, f"Files can be up to {format_size(max_file)}. This one is {format_size(size_bytes)}.")
+    limit = int(settings.team_storage_gb * 1024**3)
+    used = team_upload_bytes(db, team_id, except_id)
+    if used + size_bytes > limit:
+        raise HTTPException(
+            413,
+            f"Your team has used {format_size(used)} of its {format_size(limit)}. "
+            "This file doesn't fit.",
+        )
 
 
 def discard_files(source: Source) -> None:
@@ -56,7 +98,8 @@ def discard_files(source: Source) -> None:
         if source.upload_id:
             storage.abort_upload(source.object_key, source.upload_id)
         for key in (source.object_key, source.review_key, source.thumbs_key):
-            if key:
+            # Sources copied from the template team share its files, which must survive.
+            if key and str(source.id) in key:
                 storage.delete(key)
     except StorageError as error:
         logger.warning("Could not clean up files for source %s: %s", source.id, error)
@@ -64,7 +107,10 @@ def discard_files(source: Source) -> None:
 
 @router.post("/init", response_model=UploadInitOut)
 def init_upload(
-    payload: UploadInitIn, request: Request, db: Session = Depends(get_db)
+    payload: UploadInitIn,
+    request: Request,
+    member: CurrentMember,
+    db: Session = Depends(get_db),
 ) -> UploadInitOut:
     ext = extension(payload.filename)
     if ext not in FILE_TYPES:
@@ -73,16 +119,26 @@ def init_upload(
         )
     kind, default_mime = FILE_TYPES[ext]
     mime = payload.mime or default_mime
+    player_id = upload_player_id(member, kind, payload.player_id)
+    if player_id is not None and db.scalar(
+        select(Player.id).where(Player.id == player_id, Player.team_id == member.team_id)
+    ) is None:
+        raise HTTPException(404, "Player not found")
 
     source = db.scalar(
-        select(Source).where(Source.quick_hash == payload.quick_hash).with_for_update()
+        select(Source)
+        .where(Source.team_id == member.team_id, Source.quick_hash == payload.quick_hash)
+        .with_for_update()
     )
     if source is not None and source.status not in ("uploading", "failed"):
         return UploadInitOut(duplicate=True, source=SourceOut.model_validate(source))
+    if source is not None and member.role != "coach" and source.player_id != member.player_id:
+        raise HTTPException(409, "A teammate is already uploading this file")
+    check_limits(db, member.team_id, payload.size_bytes, source.id if source else None)
 
     storage = get_storage()
     if source is None:
-        source = Source(id=uuid.uuid4(), quick_hash=payload.quick_hash)
+        source = Source(id=uuid.uuid4(), team_id=member.team_id, quick_hash=payload.quick_hash)
         db.add(source)
     else:
         # The same file was aborted, abandoned or failed: start again on the same row.
@@ -103,6 +159,10 @@ def init_upload(
     source.thumbs_key = None
     source.duration_seconds = None
     source.upload_id = upload_id
+    source.player_id = player_id
+    source.uploaded_by = (
+        "Coach" if member.role == "coach" else db.scalar(select(Player.ign).where(Player.id == player_id))
+    )
     try:
         db.commit()
     except IntegrityError as error:
@@ -129,9 +189,16 @@ def init_upload(
 
 
 @router.post("/complete", response_model=SourceOut)
-def complete_upload(payload: UploadCompleteIn, db: Session = Depends(get_db)) -> Source:
-    source = get_source_locked(db, payload.source_id)
-    if source.status in ("queued", "processing", "ready"):
+def complete_upload(
+    payload: UploadCompleteIn,
+    member: CurrentMember,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> Source:
+    if not payload.process and member.role != "coach":
+        raise HTTPException(403, "Only coaches can store files without processing them")
+    source = get_source_locked(db, payload.source_id, member)
+    if source.status in ("queued", "processing", "ready", "stored"):
         return source  # a repeated request after the first one succeeded
     if source.status != "uploading" or not source.upload_id:
         raise HTTPException(409, "This upload is no longer active")
@@ -152,16 +219,19 @@ def complete_upload(payload: UploadCompleteIn, db: Session = Depends(get_db)) ->
         db.commit()
         raise HTTPException(400, source.error)
 
-    source.status = "queued"
+    source.status = "queued" if payload.process else "stored"
     source.stage = None
     db.commit()
-    # Step 3 starts the processing pipeline here. Until then the source stays queued.
+    if payload.process:
+        background.add_task(run_pipeline, source.id)
     return source
 
 
 @router.post("/abort", response_model=SourceOut)
-def abort_upload(payload: UploadAbortIn, db: Session = Depends(get_db)) -> Source:
-    source = get_source_locked(db, payload.source_id)
+def abort_upload(
+    payload: UploadAbortIn, member: CurrentMember, db: Session = Depends(get_db)
+) -> Source:
+    source = get_source_locked(db, payload.source_id, member)
     if source.status == "failed":
         return source
     if source.status != "uploading":
@@ -175,9 +245,18 @@ def abort_upload(payload: UploadAbortIn, db: Session = Depends(get_db)) -> Sourc
     return source
 
 
-def local_upload_id(source_id: uuid.UUID, part_number: int, db: Session = Depends(get_db)) -> str:
+def local_upload_id(
+    source_id: uuid.UUID,
+    part_number: int,
+    expires: int = 0,
+    signature: str = "",
+    db: Session = Depends(get_db),
+) -> str:
+    """The signature stands in for the team check: only the uploader's team was given the URL."""
     if get_settings().storage_backend != "local":
         raise HTTPException(404, "Upload not found")
+    if not valid_signature(f"/uploads/{source_id}/parts/{part_number}", expires, signature):
+        raise HTTPException(403, "This link has expired")
     source = db.get(Source, source_id)
     if source is None or source.storage_backend != "local":
         raise HTTPException(404, "Upload not found")
@@ -188,7 +267,7 @@ def local_upload_id(source_id: uuid.UUID, part_number: int, db: Session = Depend
     return source.upload_id
 
 
-@router.put("/{source_id}/parts/{part_number}")
+@signed_router.put("/{source_id}/parts/{part_number}")
 async def put_local_part(
     part_number: int, request: Request, upload_id: str = Depends(local_upload_id)
 ) -> Response:

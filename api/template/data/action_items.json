@@ -1,0 +1,8 @@
+[
+  { "insight": "debrief_jungle_path", "player": "jungle", "text": "Practise the bot side start in the next scrim block", "due_in_days": 1, "done": false },
+  { "insight": "vod_invade_wards", "player": "support", "text": "Ward red side jungle entrance after every level 3 invade", "due_in_days": 1, "done": false },
+  { "insight": "debrief_bot_wave", "player": "bot", "text": "Crash the wave 40 seconds before each drake timer", "due_in_days": 2, "done": false },
+  { "insight": "debrief_comms", "player": "support", "text": "Make the engage call in fights, with one clear word", "due_in_days": 3, "done": false },
+  { "insight": "vod_mid_roam", "player": "mid", "text": "Look for one more shove-and-roam top before 10 minutes", "due_in_days": 3, "done": true },
+  { "insight": "stats_vision", "player": "jungle", "text": "Buy a control ward on every back after 10 minutes", "due_in_days": 2, "done": false }
+]

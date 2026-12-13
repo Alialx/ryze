@@ -1,19 +1,21 @@
 import type { Metadata } from "next";
 
 import { fontVariables } from "@/app/fonts";
-import { Providers } from "@/app/providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Ryze",
-  description: "Drop it in, ask it anything. Team knowledge for coaching staff.",
+  description: "Your League of Legends team's shared memory. Built for coaches, analysts and players.",
+  icons: {
+    icon: [{ url: "/brand/favicon.svg", type: "image/svg+xml" }],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${fontVariables} h-full`}>
       <body className="min-h-full">
-        <Providers>{children}</Providers>
+        {children}
       </body>
     </html>
   );

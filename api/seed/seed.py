@@ -2,7 +2,9 @@
 
 Run from the api/ folder:  uv run python -m seed.seed
 
-The seed clears every table first, so running it twice gives the same data.
+The seed clears the dev team's data first, so running it twice gives the same data.
+Other teams (the template and judges' teams) and access codes are never touched.
+scripts/build_template.py loads the template team from template/data the same way.
 Ids are derived from each row's key, so they stay the same across reseeds
 (useful for bookmarked URLs like /vods/<id>).
 """
@@ -15,7 +17,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app import models as m
@@ -26,6 +28,7 @@ ID_NAMESPACE = uuid.UUID("6f1f6a52-5d1b-4c4b-9a43-7a2d0e3b9c11")
 
 # Children first, so foreign keys never block the delete.
 TABLES_IN_DELETE_ORDER = (
+    m.VodDrawing,
     m.VodMarker,
     m.ActionItem,
     m.Insight,
@@ -35,16 +38,27 @@ TABLES_IN_DELETE_ORDER = (
     m.GlossaryTerm,
     m.Player,
     m.Opponent,
-    m.Team,
 )
+
+
+DEV_TEAM_KEY = "ryze"
 
 
 def stable_id(table: str, key: str) -> uuid.UUID:
     return uuid.uuid5(ID_NAMESPACE, f"{table}:{key}")
 
 
-def _read(name: str) -> Any:
-    with open(DATA_DIR / name, encoding="utf-8") as f:
+def team_ids(team_key: str):
+    """Ids for one team's rows. The dev team keeps its original ids, so bookmarks still work."""
+    prefix = "" if team_key == DEV_TEAM_KEY else f"{team_key}:"
+    return lambda table, key: stable_id(table, prefix + key)
+
+
+def _read(data_dir: Path, name: str, default: Any = None) -> Any:
+    path = data_dir / name
+    if not path.exists() and default is not None:
+        return default
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -59,19 +73,22 @@ class SeedData:
     action_items: list[dict]
     vod_markers: list[dict]
     glossary: list[dict]
+    vod_drawings: list[dict]
 
 
-def load_data() -> SeedData:
+def load_data(data_dir: Path = DATA_DIR) -> SeedData:
+    """Read a team's JSON files. A team without its own glossary uses the dev team's."""
     return SeedData(
-        team=_read("team.json"),
-        players=_read("players.json"),
-        opponents=_read("opponents.json"),
-        events=_read("events.json"),
-        sources=_read("sources.json"),
-        insights=_read("insights.json"),
-        action_items=_read("action_items.json"),
-        vod_markers=_read("vod_markers.json"),
-        glossary=_read("glossary.json"),
+        team=_read(data_dir, "team.json"),
+        players=_read(data_dir, "players.json"),
+        opponents=_read(data_dir, "opponents.json"),
+        events=_read(data_dir, "events.json"),
+        sources=_read(data_dir, "sources.json"),
+        insights=_read(data_dir, "insights.json"),
+        action_items=_read(data_dir, "action_items.json"),
+        vod_markers=_read(data_dir, "vod_markers.json"),
+        glossary=_read(data_dir, "glossary.json", default=[]) or _read(DATA_DIR, "glossary.json"),
+        vod_drawings=_read(data_dir, "vod_drawings.json", default=[]),
     )
 
 
@@ -94,6 +111,10 @@ def validate(data: SeedData) -> list[str]:
     for s in data.sources:
         if s["kind"] not in m.SOURCE_KINDS:
             problems.append(f"source {s['key']}: bad kind {s['kind']}")
+        if s.get("event") is not None and s["event"] not in {e["key"] for e in data.events["events"]}:
+            problems.append(f"source {s['key']}: unknown event {s['event']}")
+        if s.get("player") is not None and s["player"] not in players:
+            problems.append(f"source {s['key']}: unknown player {s['player']}")
     for i in data.insights:
         key = i["key"]
         if i["source"] not in sources:
@@ -113,6 +134,8 @@ def validate(data: SeedData) -> list[str]:
             problems.append(f"insight {key}: bad author {i['author']}")
         if i["status"] not in m.INSIGHT_STATUSES:
             problems.append(f"insight {key}: bad status {i['status']}")
+        if i.get("visibility", "team") not in m.VISIBILITIES:
+            problems.append(f"insight {key}: bad visibility {i['visibility']}")
     for a in data.action_items:
         if a["insight"] not in insights:
             problems.append(f"action item '{a['text']}': unknown insight {a['insight']}")
@@ -125,6 +148,9 @@ def validate(data: SeedData) -> list[str]:
             problems.append(f"marker at {v['seconds']}: bad kind {v['kind']}")
         if v["insight"] is not None and v["insight"] not in insights:
             problems.append(f"marker at {v['seconds']}: unknown insight {v['insight']}")
+    for d in data.vod_drawings:
+        if d["source"] not in sources or sources[d["source"]]["kind"] != "vod":
+            problems.append(f"drawing {d['key']}: not on a VOD source")
     terms = [g["term"] for g in data.glossary]
     if len(terms) != len(set(terms)):
         problems.append("glossary: duplicate terms")
@@ -137,20 +163,23 @@ def build_rows(data: SeedData, now: datetime | None = None) -> list[Any]:
     now = now.astimezone(tz) if now else datetime.now(tz)
     today: date = now.date()
 
+    row_id = team_ids(data.team["key"])
     team_id = stable_id("team", data.team["key"])
-    player_id = {p["key"]: stable_id("player", p["key"]) for p in data.players}
-    opponent_id = {o["key"]: stable_id("opponent", o["key"]) for o in data.opponents}
-    source_id = {s["key"]: stable_id("source", s["key"]) for s in data.sources}
-    insight_id = {i["key"]: stable_id("insight", i["key"]) for i in data.insights}
+    player_id = {p["key"]: row_id("player", p["key"]) for p in data.players}
+    opponent_id = {o["key"]: row_id("opponent", o["key"]) for o in data.opponents}
+    source_id = {s["key"]: row_id("source", s["key"]) for s in data.sources}
+    insight_id = {i["key"]: row_id("insight", i["key"]) for i in data.insights}
 
-    rows: list[Any] = [m.Team(id=team_id, name=data.team["name"])]
+    rows: list[Any] = [
+        m.Team(id=team_id, name=data.team["name"], is_template=data.team.get("is_template", False))
+    ]
 
     rows += [
         m.Player(id=player_id[p["key"]], team_id=team_id, ign=p["ign"], role=p["role"])
         for p in data.players
     ]
     rows += [
-        m.Opponent(id=opponent_id[o["key"]], name=o["name"], region=o["region"])
+        m.Opponent(team_id=team_id, id=opponent_id[o["key"]], name=o["name"], region=o["region"])
         for o in data.opponents
     ]
 
@@ -159,7 +188,8 @@ def build_rows(data: SeedData, now: datetime | None = None) -> list[Any]:
         starts_at = datetime.combine(today + timedelta(days=e["day_offset"]), time(hour, minute), tz)
         rows.append(
             m.Event(
-                id=stable_id("event", e["key"]),
+                team_id=team_id,
+                id=row_id("event", e["key"]),
                 type=e["type"],
                 opponent_id=opponent_id[e["opponent"]] if e["opponent"] else None,
                 starts_at=starts_at,
@@ -169,6 +199,7 @@ def build_rows(data: SeedData, now: datetime | None = None) -> list[Any]:
 
     rows += [
         m.Source(
+            team_id=team_id,
             id=source_id[s["key"]],
             kind=s["kind"],
             filename=s["filename"],
@@ -178,12 +209,17 @@ def build_rows(data: SeedData, now: datetime | None = None) -> list[Any]:
             status="ready",
             stage="ready",
             uploaded_by=s["uploaded_by"],
+            player_id=player_id[s["player"]] if s.get("player") else None,
+            event_id=row_id("event", s["event"]) if s.get("event") else None,
+            duration_seconds=s.get("duration_seconds"),
+            **({"created_at": now - timedelta(hours=s["hours_ago"])} if "hours_ago" in s else {}),
         )
         for s in data.sources
     ]
 
     rows += [
         m.Insight(
+            team_id=team_id,
             id=insight_id[i["key"]],
             source_id=source_id[i["source"]],
             text=i["text"],
@@ -195,13 +231,15 @@ def build_rows(data: SeedData, now: datetime | None = None) -> list[Any]:
             vod_seconds=i["vod_seconds"],
             author=i["author"],
             status=i["status"],
+            visibility=i.get("visibility", "team"),
         )
         for i in data.insights
     ]
 
     rows += [
         m.ActionItem(
-            id=stable_id("action_item", f"{a['insight']}:{n}"),
+            team_id=team_id,
+            id=row_id("action_item", f"{a['insight']}:{n}"),
             insight_id=insight_id[a["insight"]],
             player_id=player_id[a["player"]],
             text=a["text"],
@@ -213,7 +251,8 @@ def build_rows(data: SeedData, now: datetime | None = None) -> list[Any]:
 
     rows += [
         m.VodMarker(
-            id=stable_id("vod_marker", f"{v['source']}:{v['seconds']}:{v['kind']}"),
+            team_id=team_id,
+            id=row_id("vod_marker", f"{v['source']}:{v['seconds']}:{v['kind']}"),
             source_id=source_id[v["source"]],
             seconds=v["seconds"],
             kind=v["kind"],
@@ -224,31 +263,63 @@ def build_rows(data: SeedData, now: datetime | None = None) -> list[Any]:
     ]
 
     rows += [
-        m.GlossaryTerm(id=stable_id("glossary", g["term"]), term=g["term"], aliases=g["aliases"])
+        m.VodDrawing(
+            team_id=team_id,
+            id=row_id("vod_drawing", d["key"]),
+            source_id=source_id[d["source"]],
+            seconds=d["seconds"],
+            label=d["label"],
+            shapes=d["shapes"],
+            created_by=None,  # a Supabase user id; seeded drawings have none
+        )
+        for d in data.vod_drawings
+    ]
+
+    rows += [
+        m.GlossaryTerm(
+            id=row_id("glossary", g["term"]),
+            team_id=team_id,
+            term=g["term"],
+            aliases=g["aliases"],
+        )
         for g in data.glossary
     ]
     return rows
 
 
-def seed(session: Session, now: datetime | None = None) -> dict[str, int]:
-    """Clear every table and load the seed data. Does not commit."""
-    data = load_data()
+def seed(session: Session, now: datetime | None = None, data_dir: Path = DATA_DIR) -> dict[str, int]:
+    """Clear one team's data and load its JSON. The dev team by default. Does not commit."""
+    data = load_data(data_dir)
     problems = validate(data)
     if problems:
         raise ValueError("Seed data has problems:\n" + "\n".join(problems))
 
+    team_id = stable_id("team", data.team["key"])
     for model in TABLES_IN_DELETE_ORDER:
-        session.execute(delete(model))
+        session.execute(delete(model).where(model.team_id == team_id))
 
     # Add in dependency order and flush between groups so foreign keys resolve.
-    rows = build_rows(data, now)
+    # The team itself stays, because memberships and access codes point to it.
+    team, *rows = build_rows(data, now)
+    session.merge(team)
+    session.flush()
     for model in reversed(TABLES_IN_DELETE_ORDER):
         group = [r for r in rows if isinstance(r, model)]
         session.add_all(group)
         session.flush()
 
+    # Deleting the players cleared this on existing player memberships.
+    session.execute(
+        update(m.Membership)
+        .where(m.Membership.team_id == team_id, m.Membership.role == "player")
+        .values(player_id=team_ids(data.team["key"])("player", "jungle"))
+    )
+
     return {
-        model.__tablename__: session.scalar(select(func.count()).select_from(model)) or 0
+        model.__tablename__: session.scalar(
+            select(func.count()).select_from(model).where(model.team_id == team_id)
+        )
+        or 0
         for model in reversed(TABLES_IN_DELETE_ORDER)
     }
 

@@ -1,0 +1,14 @@
+[
+  {
+    "key": "drake_setup",
+    "source": "vod_alpha",
+    "seconds": 108,
+    "label": "Where we should have warded before drake",
+    "shapes": [
+      { "type": "circle", "x": 0.62, "y": 0.66, "r": 0.05, "color": "purple" },
+      { "type": "circle", "x": 0.70, "y": 0.58, "r": 0.05, "color": "purple" },
+      { "type": "arrow", "from": [0.48, 0.80], "to": [0.60, 0.68], "color": "purple" },
+      { "type": "text", "x": 0.66, "y": 0.50, "text": "Ward here first", "color": "purple" }
+    ]
+  }
+]

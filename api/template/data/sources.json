@@ -1,0 +1,59 @@
+[
+  {
+    "key": "vod_alpha",
+    "kind": "vod",
+    "filename": "scrim-team-alpha-g2.mp4",
+    "object_key": "template/scrim-team-alpha-g2.mp4",
+    "mime": "video/mp4",
+    "size_bytes": 60000000,
+    "duration_seconds": 165,
+    "uploaded_by": "Head coach",
+    "event": "scrim_alpha",
+    "hours_ago": 14
+  },
+  {
+    "key": "debrief_alpha",
+    "kind": "audio",
+    "filename": "debrief-team-alpha.m4a",
+    "object_key": "template/debrief-team-alpha.m4a",
+    "mime": "audio/mp4",
+    "size_bytes": 3000000,
+    "duration_seconds": 180,
+    "uploaded_by": "Head coach",
+    "event": "scrim_alpha",
+    "hours_ago": 13
+  },
+  {
+    "key": "notebook_alpha",
+    "kind": "image",
+    "filename": "notebook-team-alpha.jpg",
+    "object_key": "template/notebook-team-alpha.jpg",
+    "mime": "image/jpeg",
+    "size_bytes": 2500000,
+    "uploaded_by": "Head coach",
+    "event": "scrim_alpha",
+    "hours_ago": 13
+  },
+  {
+    "key": "stats_alpha",
+    "kind": "sheet",
+    "filename": "scrim-stats-team-alpha.xlsx",
+    "object_key": "template/scrim-stats-team-alpha.xlsx",
+    "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "size_bytes": 40000,
+    "uploaded_by": "Analyst",
+    "event": "scrim_alpha",
+    "hours_ago": 12
+  },
+  {
+    "key": "note_alpha",
+    "kind": "note",
+    "filename": "team-alpha-review.md",
+    "object_key": "template/team-alpha-review.md",
+    "mime": "text/markdown",
+    "size_bytes": 5000,
+    "uploaded_by": "Analyst",
+    "event": "scrim_alpha",
+    "hours_ago": 10
+  }
+]

@@ -6,8 +6,11 @@ backend its files are in.
 """
 
 import hashlib
+import hmac
 import os
+import secrets
 import shutil
+import time
 import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
@@ -27,6 +30,24 @@ PART_SIZE = 16 * 1024 * 1024
 MAX_PARTS = 10_000  # S3 and R2 limit
 PART_URL_SECONDS = 12 * 60 * 60  # a large VOD can take hours on a slow connection
 PLAYBACK_URL_SECONDS = 60 * 60
+
+
+# Signs local file URLs, like R2's presigned ones. New on every start, so a restart ends old links.
+_URL_KEY = secrets.token_bytes(32)
+
+
+def _signature(path: str, expires: int) -> str:
+    return hmac.new(_URL_KEY, f"{path}:{expires}".encode(), hashlib.sha256).hexdigest()
+
+
+def signed_url(path: str, lifetime: int) -> str:
+    expires = int(time.time()) + lifetime
+    return f"{path}?expires={expires}&signature={_signature(path, expires)}"
+
+
+def valid_signature(path: str, expires: int, signature: str) -> bool:
+    expected = _signature(path, expires)
+    return expires > time.time() and hmac.compare_digest(expected.encode(), signature.encode())
 
 
 class StorageError(Exception):
@@ -97,7 +118,7 @@ class LocalStorage(Storage):
     """Objects are files under STORAGE_DIR; unfinished parts live in .uploads/."""
 
     name = "local"
-    PREFIXES = ("sources", "vods")
+    PREFIXES = ("sources", "vods", "template")  # template/ holds the template team's shared media
 
     def __init__(self, root: Path) -> None:
         self.root = root.resolve()
@@ -118,7 +139,7 @@ class LocalStorage(Storage):
         return upload_id
 
     def part_url(self, source_id: uuid.UUID, key: str, upload_id: str, part_number: int) -> str:
-        return f"/uploads/{source_id}/parts/{part_number}"
+        return signed_url(f"/uploads/{source_id}/parts/{part_number}", PART_URL_SECONDS)
 
     def part_path(self, upload_id: str, part_number: int) -> Path:
         return self._upload_dir(upload_id) / f"{part_number:05d}"
@@ -146,7 +167,7 @@ class LocalStorage(Storage):
         shutil.rmtree(self._upload_dir(upload_id), ignore_errors=True)
 
     def get_url(self, key: str) -> str:
-        return f"/files/{key}"
+        return signed_url(f"/files/{key}", PLAYBACK_URL_SECONDS)
 
     def size(self, key: str) -> int | None:
         path = self.root / key

@@ -15,6 +15,7 @@ from app.services.storage import (
     R2Storage,
     StorageError,
     get_storage,
+    signed_url,
 )
 
 KEY = "sources/abc/original.mp4"
@@ -59,16 +60,28 @@ def test_files_route_hides_everything_else(test_settings: Path) -> None:
     test_settings.mkdir()
     (test_settings / "private.txt").write_text("private")
     client = TestClient(app)
-    assert client.get("/files/private.txt").status_code == 404
-    assert client.get("/files/sources/%2E%2E/private.txt").status_code == 404
+    assert client.get(signed_url("/files/private.txt", 60)).status_code == 404
+    escaping = signed_url("/files/sources/../private.txt", 60).replace("..", "%2E%2E")
+    assert client.get(escaping).status_code == 404
+
+
+def test_files_need_a_valid_signature(test_settings: Path) -> None:
+    file = test_settings / KEY
+    file.parent.mkdir(parents=True)
+    file.write_bytes(b"video")
+    client = TestClient(app)
+    good = LocalStorage(test_settings).get_url(KEY)
+    assert client.get(good).content == b"video"
+    assert client.get(f"/files/{KEY}").status_code == 403
+    assert client.get(good.replace("abc", "abd")).status_code == 403
+    assert client.get(signed_url(f"/files/{KEY}", -1)).status_code == 403
 
 
 def test_usage_endpoint_warns_at_80_percent(
-    test_settings: Path, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, test_settings: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     file = test_settings / KEY
     file.parent.mkdir(parents=True)
-    client = TestClient(app)
     monkeypatch.setattr(storage_router, "FREE_TIER_BYTES", 100)
 
     file.write_bytes(b"a" * 79)

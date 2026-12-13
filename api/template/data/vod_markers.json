@@ -1,0 +1,12 @@
+[
+  { "source": "vod_alpha", "seconds": 12, "kind": "event", "label": "Level 3 invade", "insight": null },
+  { "source": "vod_alpha", "seconds": 18, "kind": "note", "label": "No wards after the invade", "insight": "vod_invade_wards" },
+  { "source": "vod_alpha", "seconds": 44, "kind": "event", "label": "Grubs: Team Alpha", "insight": null },
+  { "source": "vod_alpha", "seconds": 47, "kind": "note", "label": "Grubs without bot prio", "insight": "vod_grubs_setup" },
+  { "source": "vod_alpha", "seconds": 74, "kind": "note", "label": "Good mid roam to top", "insight": "vod_mid_roam" },
+  { "source": "vod_alpha", "seconds": 79, "kind": "event", "label": "First blood: us", "insight": null },
+  { "source": "vod_alpha", "seconds": 110, "kind": "event", "label": "Drake: Team Alpha", "insight": null },
+  { "source": "vod_alpha", "seconds": 112, "kind": "note", "label": "Drake fight from no vision", "insight": "vod_drake_fight" },
+  { "source": "vod_alpha", "seconds": 138, "kind": "event", "label": "Herald: us", "insight": null },
+  { "source": "vod_alpha", "seconds": 141, "kind": "note", "label": "TP flank won herald", "insight": "vod_tp_flank" }
+]

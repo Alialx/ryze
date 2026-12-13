@@ -32,3 +32,7 @@ next-env.d.ts
 # OS
 .DS_Store
 Thumbs.db
+
+# Template team media: uploaded to storage by api/scripts/build_template.py, never committed
+api/template/media/*
+!api/template/media/README.md

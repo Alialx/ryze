@@ -8,13 +8,21 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.models import Source
 from app.services.storage import LocalStorage, original_key, review_key
+from tests.conftest import DEV_TEAM_ID
 
 
 @pytest.fixture
 def vod(client: TestClient, db_session: Session, test_settings: Path) -> Source:
     source_id = uuid.uuid4()
     key = original_key(source_id, "mp4")
-    source = Source(id=source_id, kind="vod", filename="scrim.mp4", object_key=key, status="ready")
+    source = Source(
+        id=source_id,
+        team_id=DEV_TEAM_ID,
+        kind="vod",
+        filename="scrim.mp4",
+        object_key=key,
+        status="ready",
+    )
     db_session.add(source)
     db_session.commit()
     path = test_settings / key
@@ -52,7 +60,7 @@ def test_seeking_uses_range_requests(client: TestClient, vod: Source) -> None:
 def test_playback_not_found(client: TestClient, vod: Source, db_session: Session) -> None:
     assert client.get(f"/vods/{uuid.uuid4()}/playback").status_code == 404
     # Seeded VODs have no real file.
-    seeded = db_session.query(Source).filter(Source.filename == "scrim-team-alpha-g2.mp4").one()
+    seeded = db_session.query(Source).filter(Source.team_id == DEV_TEAM_ID, Source.filename == "scrim-team-alpha-g2.mp4").one()
     response = client.get(f"/vods/{seeded.id}/playback")
     assert response.status_code == 404
     assert response.json()["detail"] == "This VOD has no video file"

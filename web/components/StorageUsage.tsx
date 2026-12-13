@@ -38,9 +38,9 @@ export function StorageUsage() {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(percent)}
-        className="h-2 overflow-hidden rounded-full bg-muted"
+        className="h-2.5 overflow-hidden rounded-full bg-muted"
       >
-        <div className="h-full rounded-full bg-primary" style={{ width: `${percent}%` }} />
+        <div className="h-full rounded-full bg-purple transition-[width] duration-1000 ease-glide motion-reduce:transition-none" style={{ width: `${percent}%` }} />
       </div>
       {data.warning && (
         <p role="alert" className="flex items-center gap-2 text-sm">

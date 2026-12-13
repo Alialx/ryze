@@ -22,7 +22,7 @@ The database is a hosted Supabase project (Postgres with pgvector), so nothing d
 | Tool | Why | Version |
 | --- | --- | --- |
 | uv | Python and package manager for the API | Current |
-| Node.js | Runs the web app | 20 or newer |
+| Node.js | Runs the web app | 22 or newer |
 | ffmpeg | Extracts and splits audio from VODs and recordings | Current |
 
 ### Mac
@@ -30,10 +30,10 @@ The database is a hosted Supabase project (Postgres with pgvector), so nothing d
 Install [Homebrew](https://brew.sh) first if you don't have it, then:
 
 ```bash
-brew install uv node@20 ffmpeg
+brew install uv node@22 ffmpeg
 ```
 
-If `node -v` doesn't show 20 or newer, run `brew link --overwrite node@20`.
+If `node -v` doesn't show 22 or newer, run `brew link --overwrite node@22`.
 
 ### Windows
 
@@ -82,6 +82,64 @@ ffmpeg -version
    Supabase gives you a string starting with `postgresql://`. Change that to `postgresql+psycopg://` (the API uses the psycopg 3 driver), replace `[YOUR-PASSWORD]` with your database password, and add `?sslmode=require` to the end. If the host Supabase shows starts with something other than `aws-0-`, keep the host exactly as shown.
 
 `.env` is ignored by git, so your password stays on your machine.
+
+### Sign-in and access codes
+
+Visitors sign in anonymously and enter an access code. Supabase handles both.
+
+1. In Supabase, open **Authentication > Sign In / Providers** and turn on **Anonymous sign-ins**.
+2. Put the project URL into `.env` as `SUPABASE_URL`.
+3. Copy `web/.env.example` to `web/.env.local` and fill in the project URL and the **publishable** key. Never use the secret key there: variables starting with `NEXT_PUBLIC_` end up in the browser.
+4. Run the migrations (see Running the API). They enable the `pgcrypto` extension, which hashes the codes. If that fails, enable `pgcrypto` under **Database > Extensions** and run them again.
+
+Create codes in the Supabase **SQL Editor**:
+
+```sql
+-- 10 judge codes, valid through 10 February 2027 (UTC), 5 people each
+select * from create_access_codes(10, 'RYZE-J', '2027-02-10');
+
+-- 1 code for the seeded dev team
+select * from create_access_codes(1, 'RYZE-DEV', '2027-02-10', for_dev_team => true);
+```
+
+The codes are shown once, because only hashes are stored. Save them somewhere private, never in this repo. The first person to use a judge code gets a new team, copied from the template team. Until the template team exists, judge codes answer that the demo isn't ready.
+
+### Template team
+
+Judges' teams are copies of the template team, "Ryze Demo": 5 players, 3 opponents, last night's scrim against Team Alpha with five sources, 15 insights (2 for staff only), 6 action items, VOD markers and a saved drawing. Its data is in `api/template/data/`. Names are fictional and there is no GRID data.
+
+Build it, or rebuild it after changing the data, from the `api/` folder:
+
+```
+uv run python -m scripts.build_template
+```
+
+Put the five media files named in `api/template/media/README.md` into that folder first, or add them later and run the command again. They are uploaded once, under `template/` in storage, and copies share them. Copies made earlier keep their data. A copy's dates move forward to the day its code is first used, so the scrim is always last night.
+
+### Roles
+
+After entering a code, people choose **Enter as coach** or **Enter as player (Player Jungle)**, and can switch from the avatar menu. The API enforces what each role may do:
+
+| | Coach | Player |
+| --- | --- | --- |
+| Insights | All, and can approve, edit and mark them staff only | Approved insights the team can see |
+| Action items | Everyone's | Their own |
+| Uploads | Any file, tagged to any player; can store files without processing | Audio, images and notes (.md, .txt), tagged to themselves; always processed |
+
+Uploads stop at 500 MB per file and 2 GB per team (`MAX_FILE_MB`, `TEAM_STORAGE_GB`). Each role shows a three-card tour on its first visit.
+
+```sql
+-- See usage
+select label, uses, max_uses, expires_at, revoked from access_codes order by label;
+
+-- Stop a code from working for new people
+update access_codes set revoked = true where label = 'J03';
+
+-- Also remove everyone who joined with it
+delete from memberships where team_id = (select team_id from access_codes where label = 'J03');
+```
+
+Row level security is on for every table with no policies, so the browser's key cannot read any data directly. A migration that adds a table must also run `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` on it; a test checks this.
 
 ### Check pgvector
 
@@ -159,7 +217,7 @@ All commands run from the `api/` folder and work the same on Mac and Windows. Th
    uv run alembic upgrade head
    ```
 
-3. Load the seed data: one team, 5 players, 3 opponents, 6 events in the next 7 days, 4 sources, 20 insights, 8 action items, 12 VOD markers and 30 glossary terms. Running it again clears and reloads the same data.
+3. Load the seed data: one team, 5 players, 3 opponents, 6 events in the next 7 days, 4 sources, 20 insights, 8 action items, 12 VOD markers and 30 glossary terms. Running it again clears and reloads the dev team's data, including anything uploaded to that team. Other teams and access codes are kept.
 
    ```
    uv run python -m seed.seed
@@ -179,7 +237,16 @@ All commands run from the `api/` folder and work the same on Mac and Windows. Th
    uv run pytest
    ```
 
-   The database test seeds inside a transaction and rolls it back, so it never changes your data. It is skipped when `DATABASE_URL` is not set.
+   The database tests run inside a transaction that is rolled back, so it never changes your data. It is skipped when `DATABASE_URL` is not set. The video and audio pipeline tests are skipped when ffmpeg isn't installed.
+
+### Processing
+
+When an upload completes, the API processes the file in the background: it reads or transcribes it, corrects esports words with the team glossary, splits it into insight cards, tags and embeds them, and saves them as suggested cards for a coach to approve. `GET /sources/{id}/progress` streams each stage.
+
+- VODs and audio need ffmpeg (see Prerequisites). Without it they fail with "ffmpeg isn't installed on the server". VODs also get a 720p review copy and a thumbnail sprite.
+- With `USE_STUBS=true` the AI parts are fakes, and each stage waits about `STUB_STAGE_SECONDS` (1.5) so the progress is visible. Set it to 0 to skip the wait.
+- Coaches can upload with `process: false` to only store a file (status `stored`), and process it later with `POST /sources/{id}/process`, which also retries a failed file.
+- Processing runs inside the API process. If the API stops mid-file, that file is marked failed with "Processing was interrupted" the next time the API starts.
 
 ## Running the web app
 
@@ -191,9 +258,13 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. Press ⌘K on Mac or Ctrl+K on Windows to open search.
+Open http://localhost:3000 for the landing page, or http://localhost:3000/app for the app. In the app, press ⌘K on Mac or Ctrl+K on Windows to jump to the Ask Ryze pill, which also searches.
 
-The web app calls the API at `http://localhost:8000` by default. To change it, copy `web/.env.example` to `web/.env.local` and edit `NEXT_PUBLIC_API_URL`. Next.js reads env files from `web/`, not the repo root.
+The web app calls the API at `http://localhost:8000` by default. To change it, edit `web/.env.local` and set `NEXT_PUBLIC_API_URL`. Next.js reads env files from `web/`, not the repo root.
+
+### Landing page demo video
+
+Put a looping demo at `web/public/landing/demo.mp4`. Until the file is there, the landing page shows a placeholder. The check runs when the page is built, so restart `npm run dev` or run `npm run build` again after adding it.
 
 ### Heading font (Satoshi)
 
@@ -202,6 +273,7 @@ Headings use Satoshi, which is self-hosted. Download it from [Fontshare](https:/
 ### Checks
 
 ```
+npm test
 npm run lint
 npm run build
 ```

@@ -9,7 +9,13 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import Source
-from app.services.storage import PART_SIZE
+from app.services.storage import PART_SIZE, signed_url
+
+
+@pytest.fixture(autouse=True)
+def no_processing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests are about uploading, so completed files stay queued instead of processing."""
+    monkeypatch.setattr("app.routers.uploads.run_pipeline", lambda source_id: None)
 
 
 def quick_hash(content: bytes) -> str:
@@ -156,8 +162,11 @@ def test_local_part_limits(client: TestClient) -> None:
     upload = init(client, b"video").json()
     url = upload["parts"][0]["url"]
     assert client.put(url, content=b"a" * (PART_SIZE + 1)).status_code == 413
-    assert client.put(url[:-1] + "2", content=b"a").status_code == 400
-    assert client.put(f"/uploads/{uuid.uuid4()}/parts/1", content=b"a").status_code == 404
+    path = f"/uploads/{upload['source']['id']}/parts"
+    assert client.put(signed_url(f"{path}/2", 60), content=b"a").status_code == 400
+    assert client.put(f"{path}/1", content=b"a").status_code == 403
+    unknown = signed_url(f"/uploads/{uuid.uuid4()}/parts/1", 60)
+    assert client.put(unknown, content=b"a").status_code == 404
 
 
 @pytest.mark.parametrize(

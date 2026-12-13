@@ -2,6 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Repo root is two levels above this file: ryze/api/app/config.py -> ryze/
@@ -17,7 +18,13 @@ class Settings(BaseSettings):
     )
 
     database_url: str = ""
+    # The project URL, used to check sign-in tokens. The web app's name for it works too.
+    supabase_url: str = Field(
+        default="", validation_alias=AliasChoices("SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL")
+    )
     use_stubs: bool = True
+    # With stubs, each pipeline stage waits about this long, so the demo shows progress. 0 = no wait.
+    stub_stage_seconds: float = 1.5
 
     openrouter_api_key: str = ""
     deepgram_api_key: str = ""
@@ -29,6 +36,15 @@ class Settings(BaseSettings):
     r2_access_key_id: str = ""
     r2_secret_access_key: str = ""
     r2_bucket: str = ""
+
+    # Upload limits, checked by POST /uploads/init. Template media does not count.
+    max_file_mb: int = 500
+    team_storage_gb: float = 2
+
+    # GRID esports data. Off on the hosted demo, which has fictional teams only.
+    grid_enabled: bool = False
+    # Speech-to-text: Deepgram on the hosted demo, local Parakeet otherwise
+    stt_engine: Literal["parakeet", "deepgram"] = "parakeet"
 
     discord_webhook_url: str = ""
     google_client_id: str = ""
