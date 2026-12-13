@@ -1,0 +1,70 @@
+/*
+ * Ryze design tokens, from docs/BRIEF.md "Design system".
+ * These names are the source of truth; app/globals.css maps them onto
+ * Tailwind and shadcn/ui so no default shadcn colours are left.
+ */
+
+:root {
+  /* Colour tokens (light theme) */
+  --bg: #faf9fe;
+  --card: #ffffff;
+  --text: #111111;
+  --muted: #66627c;
+  --border: #918daf; /* inputs and outline buttons, where the edge shows the control */
+  --separator: #e6e4f3; /* card edges and list dividers */
+  --primary: #111111;
+  --primary-text: #ffffff;
+  --primary-hover: var(--purple-strong);
+  --purple: #5a55ed;
+  --purple-strong: #3e3085;
+  --purple-soft: #9aa0f8;
+  --purple-tint: #ecebfd;
+  --ring: var(--purple);
+  --invalid: var(--purple-strong);
+  --destructive: var(--purple-strong);
+  --destructive-text: #ffffff;
+  --brain-light: #dadffc; /* lightest purple in the landing page brain; also the bubble bar hover */
+  --win: #22a06b;
+  --loss: #e5484d;
+
+  /* Supporting surfaces */
+  --surface-subtle: #f5f4fe;
+  --surface-hover: var(--purple-tint);
+  --surface-foreground: var(--text);
+
+  /* Shapes */
+  --card-radius: 24px;
+  --inner-radius: 16px;
+  --pill-radius: 9999px;
+
+  --card-shadow: 0 1px 2px rgb(62 48 133 / 0.04), 0 8px 24px rgb(62 48 133 / 0.04);
+
+  /* Motion: a spring with a slight overshoot, and the iOS sheet curve */
+  --spring: linear(
+    0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.041, 1.05 24.6%, 1.046 28%,
+    1.01 37.8%, 0.998 45.5%, 0.999 60%, 1
+  );
+  --glide: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Spacing grid */
+  --space: 8px;
+}
+
+/* The one dark screen: VOD review. Apply with className="theme-vod". */
+.theme-vod {
+  --bg: #0e0f11;
+  --card: #17181b;
+  --text: #ededed;
+  --muted: #8b8d93; /* not in the brief; a mid grey that reads on #17181B */
+  --border: #686b77;
+  --separator: #2a2c32;
+  --card-shadow: none;
+  --primary: #ededed;
+  --primary-text: #0e0f11;
+  --primary-hover: var(--purple-soft);
+  --ring: var(--purple-soft);
+  --invalid: var(--purple-soft);
+  --surface-subtle: #1e1f23;
+  --surface-hover: #25272b;
+  --surface-foreground: var(--text);
+}

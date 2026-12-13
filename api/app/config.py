@@ -1,0 +1,65 @@
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import AliasChoices, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Repo root is two levels above this file: ryze/api/app/config.py -> ryze/
+REPO_ROOT = Path(__file__).resolve().parents[2]
+API_DIR = REPO_ROOT / "api"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=REPO_ROOT / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    database_url: str = ""
+    # The project URL, used to check sign-in tokens. The web app's name for it works too.
+    supabase_url: str = Field(
+        default="", validation_alias=AliasChoices("SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL")
+    )
+    use_stubs: bool = True
+    # With stubs, each pipeline stage waits about this long, so the demo shows progress. 0 = no wait.
+    stub_stage_seconds: float = 1.5
+
+    openrouter_api_key: str = ""
+    deepgram_api_key: str = ""
+
+    # Where uploaded media goes: a local folder for dev, or a private Cloudflare R2 bucket
+    storage_backend: Literal["local", "r2"] = "local"
+    storage_dir: str = "./storage"
+    r2_account_id: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: str = ""
+    r2_bucket: str = ""
+
+    # Upload limits, checked by POST /uploads/init. Template media does not count.
+    max_file_mb: int = 500
+    team_storage_gb: float = 2
+
+    # GRID esports data. Off on the hosted demo, which has fictional teams only.
+    grid_enabled: bool = False
+    # Speech-to-text: Deepgram on the hosted demo, local Parakeet otherwise
+    stt_engine: Literal["parakeet", "deepgram"] = "parakeet"
+
+    discord_webhook_url: str = ""
+    google_client_id: str = ""
+    google_client_secret: str = ""
+
+    # Browser origins allowed to call the API (the Next.js dev server)
+    cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+    @property
+    def storage_path(self) -> Path:
+        """STORAGE_DIR resolved against the repo root when it is relative."""
+        path = Path(self.storage_dir)
+        return path if path.is_absolute() else (REPO_ROOT / path).resolve()
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

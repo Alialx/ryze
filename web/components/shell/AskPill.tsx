@@ -1,0 +1,292 @@
+"use client";
+
+import {
+  FileAudio,
+  FileSpreadsheet,
+  FileText,
+  FileVideo,
+  Image as ImageIcon,
+  Lightbulb,
+  Mic,
+  Sparkles,
+  Swords,
+  type LucideIcon,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+
+import { RoleIcon } from "@/components/RoleIcon";
+import { citationHref, useAsk } from "@/components/shell/AskPanel";
+import { useSearch, type SearchResults } from "@/lib/api";
+import { APP_ROOT } from "@/lib/nav";
+import { useActiveRole } from "@/lib/session";
+import { cn } from "@/lib/utils";
+
+const SUGGESTIONS = [
+  "What did we note about Team Alpha?",
+  "Show Player Jungle's action items",
+  "Summarise last debrief",
+];
+
+const KIND_ICONS: Record<string, LucideIcon> = {
+  vod: FileVideo,
+  audio: FileAudio,
+  image: ImageIcon,
+  sheet: FileSpreadsheet,
+};
+
+type Row =
+  | { type: "ask"; key: string; label: string }
+  | { type: "result"; key: string; label: string; detail: string; href: string; icon: React.ReactNode };
+
+function resultRows(results: SearchResults | undefined, isCoach: boolean): Row[] {
+  if (!results) return [];
+  const icon = (Icon: LucideIcon) => <Icon className="size-4 text-muted-foreground" strokeWidth={1.75} aria-hidden />;
+  return [
+    ...results.players.map((p) => ({
+      type: "result" as const,
+      key: `player-${p.id}`,
+      label: p.ign,
+      detail: "Player",
+      href: `${APP_ROOT}/players/${p.id}`,
+      icon: <RoleIcon role={p.role} className="size-4" />,
+    })),
+    ...results.opponents.map((o) => ({
+      type: "result" as const,
+      key: `opponent-${o.id}`,
+      label: o.name,
+      detail: "Opponent",
+      href: `${APP_ROOT}/opponents/${o.id}`,
+      icon: icon(Swords),
+    })),
+    ...results.sources.map((s) => ({
+      type: "result" as const,
+      key: `source-${s.id}`,
+      label: s.filename,
+      detail: "File",
+      href: citationHref({ source_id: s.id, source_kind: s.kind, vod_seconds: null }),
+      icon: icon(KIND_ICONS[s.kind] ?? FileText),
+    })),
+    ...results.insights.map((i) => ({
+      type: "result" as const,
+      key: `insight-${i.id}`,
+      label: i.summary,
+      detail: "Insight",
+      // A VOD insight opens at its moment; others open the review queue, or home for players.
+      href:
+        i.source_kind === "vod"
+          ? citationHref(i)
+          : isCoach
+            ? `${APP_ROOT}/insights`
+            : APP_ROOT,
+      icon: icon(Lightbulb),
+    })),
+  ];
+}
+
+/** Waits until typing pauses, so each keystroke doesn't start a search. */
+function useDebounced(value: string, delay: number): string {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(timer);
+  }, [value, delay]);
+  return debounced;
+}
+
+function useIsMac(): boolean {
+  return useSyncExternalStore(
+    () => () => {},
+    () => /Mac|iPhone|iPad/.test(navigator.platform),
+    () => false,
+  );
+}
+
+/** The one entry point for asking and searching, in the middle of the header. */
+export function AskPill() {
+  const router = useRouter();
+  const { ask } = useAsk();
+  const isCoach = useActiveRole() === "coach";
+  const isMac = useIsMac();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listId = useId();
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+
+  const trimmed = query.trim();
+  const debounced = useDebounced(trimmed, 150);
+  const search = useSearch(debounced);
+  const results = trimmed ? resultRows(search.data, isCoach) : [];
+  const rows: Row[] = trimmed ? [{ type: "ask", key: "ask", label: `Ask Ryze: ${trimmed}` }, ...results] : [];
+  const activeIndex = Math.min(active, Math.max(rows.length - 1, 0));
+
+  // Ctrl+K, or Cmd+K on a Mac, focuses the pill from anywhere in the app.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  function finish() {
+    setQuery("");
+    setActive(0);
+    setOpen(false);
+    inputRef.current?.blur();
+  }
+
+  function askRyze(question: string) {
+    ask(question);
+    finish();
+  }
+
+  function choose(row: Row) {
+    if (row.type === "ask") {
+      askRyze(trimmed);
+    } else {
+      router.push(row.href);
+      finish();
+    }
+  }
+
+  function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (query) setQuery("");
+      else finish();
+    } else if (event.key === "ArrowDown" && rows.length) {
+      event.preventDefault();
+      setOpen(true);
+      setActive((activeIndex + 1) % rows.length);
+    } else if (event.key === "ArrowUp" && rows.length) {
+      event.preventDefault();
+      setActive((activeIndex - 1 + rows.length) % rows.length);
+    } else if (event.key === "Enter" && rows.length) {
+      event.preventDefault();
+      choose(rows[activeIndex]);
+    }
+  }
+
+  const optionId = (index: number) => `${listId}-option-${index}`;
+  const showList = open && trimmed.length > 0;
+
+  return (
+    <div
+      className="relative w-full"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
+      <div className="flex h-12 items-center gap-2.5 rounded-full border border-separator bg-card pr-1.5 pl-4 shadow-card transition-[border-color,box-shadow] duration-200 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring">
+        <Sparkles className="size-[18px] shrink-0 text-purple" strokeWidth={1.75} aria-hidden />
+        <input
+          ref={inputRef}
+          type="text"
+          role="combobox"
+          aria-label="Ask Ryze or search"
+          aria-expanded={showList}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={showList && rows.length ? optionId(activeIndex) : undefined}
+          placeholder="Ask Ryze or search notes, files and players"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActive(0);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onKeyDown={onKeyDown}
+          className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+        />
+        <kbd className="hidden shrink-0 rounded-full bg-secondary px-2 py-0.5 font-mono text-xs text-muted-foreground sm:inline">
+          {isMac ? "⌘K" : "Ctrl K"}
+        </kbd>
+        <button
+          type="button"
+          disabled
+          aria-label="Ask by voice (coming soon)"
+          title="Ask by voice (coming soon)"
+          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-muted-foreground disabled:cursor-not-allowed"
+        >
+          <Mic className="size-4" strokeWidth={1.75} aria-hidden />
+        </button>
+      </div>
+
+      {open && (
+        <div className="absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-[24px] border border-separator bg-popover p-2 text-popover-foreground shadow-card">
+          {!trimmed ? (
+            <div className="flex flex-col gap-2 p-2">
+              <p className="text-xs font-medium text-muted-foreground">Try asking</p>
+              <div className="flex flex-wrap gap-2">
+                {SUGGESTIONS.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => askRyze(suggestion)}
+                    className="rounded-full bg-purple-tint px-3.5 py-1.5 text-sm text-purple-strong transition-colors hover:bg-brain-light focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover focus-visible:outline-none"
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <ul id={listId} role="listbox" aria-label="Ask Ryze and search results" className="flex flex-col">
+              {rows.map((row, index) => {
+                const isActive = index === activeIndex;
+                return (
+                  <li key={row.key} role="none" className="contents">
+                    {index === 1 && (
+                      <p role="presentation" className="px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+                        Results
+                      </p>
+                    )}
+                    <div
+                      id={optionId(index)}
+                      role="option"
+                      aria-selected={isActive}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onMouseMove={() => setActive(index)}
+                      onClick={() => choose(row)}
+                      className={cn(
+                        "flex min-h-11 cursor-pointer items-center gap-3 rounded-[14px] px-3 text-sm",
+                        isActive && "bg-secondary",
+                      )}
+                    >
+                      {row.type === "ask" ? (
+                        <>
+                          <Sparkles className="size-4 shrink-0 text-purple" strokeWidth={1.75} aria-hidden />
+                          <span className="min-w-0 flex-1 truncate font-medium">{row.label}</span>
+                          <span className="shrink-0 text-xs text-muted-foreground">Enter</span>
+                        </>
+                      ) : (
+                        <>
+                          {row.icon}
+                          <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                          <span className="shrink-0 text-xs text-muted-foreground">{row.detail}</span>
+                        </>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+              {rows.length === 1 && (
+                <li role="none" className="px-3 pt-2 pb-1.5 text-sm text-muted-foreground">
+                  {search.isFetching || debounced !== trimmed ? "Searching" : "No matches in your team's notes"}
+                </li>
+              )}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

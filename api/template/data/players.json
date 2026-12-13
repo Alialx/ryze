@@ -1,0 +1,7 @@
+[
+  { "key": "top", "ign": "Player Top", "role": "top" },
+  { "key": "jungle", "ign": "Player Jungle", "role": "jungle" },
+  { "key": "mid", "ign": "Player Mid", "role": "mid" },
+  { "key": "bot", "ign": "Player Bot", "role": "bot" },
+  { "key": "support", "ign": "Player Support", "role": "support" }
+]

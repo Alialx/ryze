@@ -1,0 +1,222 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "../lib/tokens.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Tailwind theme, built only from the Ryze tokens in lib/tokens.css.
+ * shadcn/ui components read the semantic names below (bg-background,
+ * text-muted-foreground, bg-accent for selected and hover surfaces).
+ */
+@theme inline {
+  /* Fonts: set in app/fonts.ts */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-heading-face), var(--font-inter), ui-sans-serif, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+
+  /* Ryze colours */
+  --color-bg: var(--bg);
+  --color-text: var(--text);
+  --color-primary-hover: var(--primary-hover);
+  --color-purple: var(--purple);
+  --color-purple-strong: var(--purple-strong);
+  --color-purple-soft: var(--purple-soft);
+  --color-purple-tint: var(--purple-tint);
+  --color-brain-light: var(--brain-light);
+  --color-win: var(--win);
+  --color-loss: var(--loss);
+
+  /* shadcn/ui semantic colours, mapped to Ryze tokens */
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-card: var(--card);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-text);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-text);
+  --color-invalid: var(--invalid);
+  --color-secondary: var(--surface-subtle);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--surface-subtle);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--surface-hover);
+  --color-accent-foreground: var(--surface-foreground);
+  --color-border: var(--border);
+  --color-input: var(--border);
+  --color-separator: var(--separator);
+  --color-ring: var(--ring);
+
+  --shadow-card: var(--card-shadow);
+  --ease-spring: var(--spring);
+  --ease-glide: var(--glide);
+
+  /* Radii: cards 24px, inner elements 16px, buttons and badges pill */
+  --radius-card: var(--card-radius);
+  --radius-inner: var(--inner-radius);
+  --radius-pill: var(--pill-radius);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: var(--inner-radius);
+  --radius-xl: 20px;
+  --radius-2xl: var(--card-radius);
+  --radius-3xl: var(--card-radius);
+  --radius-4xl: var(--card-radius);
+}
+
+/* shadcn's input group reads --radius directly */
+:root {
+  --radius: var(--inner-radius);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-heading font-medium tracking-tight;
+  }
+}
+
+/* Landing page: the logo fades in, then a sweep of light crosses it once. */
+.logo-reveal {
+  animation: logo-reveal 700ms ease-out both;
+}
+
+/* Masked by the logo, so the light only touches its shapes. */
+.logo-reveal::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: linear-gradient(105deg, transparent 40%, rgb(255 255 255 / 0.6) 50%, transparent 60%) 100% 0 / 300% 100% no-repeat;
+  mask: url("/brand/ryze-horizontal.svg") 0 0 / 100% 100% no-repeat;
+  animation: logo-sweep 1100ms ease-in-out 500ms both;
+}
+
+@keyframes logo-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+@keyframes logo-sweep {
+  to {
+    background-position: 0% 0;
+  }
+}
+
+/* Hero content rises in one piece after another. Set --delay on each. */
+.rise {
+  animation: rise 900ms var(--glide) var(--delay, 0ms) both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+/* Sections rise into place when Reveal.tsx sees them. Without scripts they just show. */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .reveal {
+    opacity: 0;
+    transform: translateY(32px) scale(0.985);
+    transition:
+      opacity 600ms ease-out var(--delay, 0ms),
+      transform 1000ms var(--glide) var(--delay, 0ms);
+  }
+
+  .reveal[data-visible] {
+    opacity: 1;
+    transform: none;
+  }
+
+  html:has(#how-it-works) {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Access code screen: a rejected code shakes, an accepted one pops a tick. */
+.shake {
+  animation: shake 420ms ease-in-out;
+}
+
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-8px);
+  }
+  40%,
+  80% {
+    transform: translateX(8px);
+  }
+}
+
+.pop {
+  animation: pop 600ms var(--spring) both;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+.caret {
+  animation: caret 1.1s step-end infinite;
+}
+
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo-reveal,
+  .logo-reveal::after,
+  .rise,
+  .shake,
+  .pop,
+  .caret {
+    animation: none;
+  }
+}
+
+/* One width and one vertical rhythm for every landing page section. */
+@utility landing-section {
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+  padding: 3.5rem 1.25rem;
+
+  @media (width >= 40rem) {
+    padding: 5rem 2rem;
+  }
+
+  @media (width >= 64rem) {
+    padding: 7rem 3rem;
+  }
+}
+
+/* Translucent bars that content scrolls under. */
+@utility frosted {
+  background-color: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: saturate(180%) blur(20px);
+}

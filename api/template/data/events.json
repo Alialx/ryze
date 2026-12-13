@@ -1,0 +1,11 @@
+{
+  "timezone": "Asia/Kuala_Lumpur",
+  "note": "day_offset 0 is the day the template is built; copies move forward to the day a code is redeemed",
+  "events": [
+    { "key": "scrim_alpha", "type": "scrim", "opponent": "alpha", "day_offset": -1, "start": "19:00", "duration_minutes": 180 },
+    { "key": "review_alpha", "type": "review", "opponent": "alpha", "day_offset": 0, "start": "11:00", "duration_minutes": 60 },
+    { "key": "one_on_one_jungle", "type": "one_on_one", "opponent": null, "day_offset": 0, "start": "15:00", "duration_minutes": 30 },
+    { "key": "scrim_bravo", "type": "scrim", "opponent": "bravo", "day_offset": 1, "start": "19:00", "duration_minutes": 180 },
+    { "key": "match_charlie", "type": "match", "opponent": "charlie", "day_offset": 3, "start": "18:00", "duration_minutes": 120 }
+  ]
+}

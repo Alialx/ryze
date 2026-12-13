@@ -1,0 +1,47 @@
+import uuid
+
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from app import models as m
+from seed.seed import stable_id
+from tests.conftest import DEV_TEAM_ID
+from tests.test_permissions import JUNGLE, PLAYER, player  # noqa: F401  (fixture)
+
+
+def test_search_finds_players_opponents_files_and_insights(client: TestClient) -> None:
+    body = client.get("/search", params={"q": "alpha"}).json()
+    assert [o["name"] for o in body["opponents"]] == ["Team Alpha"]
+    assert body["sources"] and all("alpha" in s["filename"] for s in body["sources"])
+    assert body["insights"] and body["insights"][0]["source_kind"]
+    assert client.get("/search", params={"q": "jungle"}).json()["players"][0]["ign"] == "Player Jungle"
+
+
+def test_wildcards_are_taken_literally(client: TestClient) -> None:
+    body = client.get("/search", params={"q": "%"}).json()
+    assert body == {"players": [], "opponents": [], "sources": [], "insights": []}
+
+
+def test_players_never_find_hidden_insights_or_others_files(
+    player: TestClient, db_session: Session  # noqa: F811
+) -> None:
+    db_session.add(
+        m.Insight(
+            id=uuid.uuid4(), team_id=DEV_TEAM_ID, source_id=stable_id("source", "vod_alpha_g2"),
+            text="Zebracode staff note", status="approved", visibility="staff_only",
+        )
+    )
+    db_session.commit()
+    assert player.get("/search", params={"q": "zebracode"}).json()["insights"]
+    as_player = player.get("/search", params={"q": "zebracode"}, headers=PLAYER).json()
+    assert as_player["insights"] == []
+    assert player.get("/search", params={"q": "alpha"}, headers=PLAYER).json()["sources"] == []
+
+
+def test_search_stays_in_the_team(client: TestClient, db_session: Session) -> None:
+    other = uuid.uuid4()
+    db_session.add(m.Team(id=other, name="Other"))
+    db_session.flush()
+    db_session.add(m.Opponent(id=uuid.uuid4(), team_id=other, name="Team Alphabet"))
+    db_session.commit()
+    assert [o["name"] for o in client.get("/search", params={"q": "alpha"}).json()["opponents"]] == ["Team Alpha"]

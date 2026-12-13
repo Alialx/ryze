@@ -1,0 +1,14 @@
+[
+  { "source": "vod_alpha_g2", "seconds": 205, "kind": "event", "label": "First blood: Team Alpha", "insight": null },
+  { "source": "vod_alpha_g2", "seconds": 212, "kind": "note", "label": "No wards after the level 3 invade", "insight": "vod_invade_vision" },
+  { "source": "vod_alpha_g2", "seconds": 380, "kind": "event", "label": "Voidgrubs: Team Alpha", "insight": null },
+  { "source": "vod_alpha_g2", "seconds": 545, "kind": "event", "label": "Bot tower dive: Team Alpha", "insight": null },
+  { "source": "vod_alpha_g2", "seconds": 720, "kind": "event", "label": "Drake: Team Ryze", "insight": null },
+  { "source": "vod_alpha_g2", "seconds": 860, "kind": "event", "label": "Herald: Team Alpha", "insight": null },
+  { "source": "vod_alpha_g2", "seconds": 860, "kind": "note", "label": "Late mid arrival at herald", "insight": "vod_herald_late" },
+  { "source": "vod_alpha_g2", "seconds": 1290, "kind": "event", "label": "Mid tower: Team Alpha", "insight": null },
+  { "source": "vod_alpha_g2", "seconds": 1640, "kind": "event", "label": "Baron: Team Alpha", "insight": null },
+  { "source": "vod_alpha_g2", "seconds": 1640, "kind": "note", "label": "Engaged before flash was back", "insight": "vod_baron_engage" },
+  { "source": "vod_alpha_g2", "seconds": 1905, "kind": "event", "label": "Elder drake: Team Ryze", "insight": null },
+  { "source": "vod_alpha_g2", "seconds": 1905, "kind": "note", "label": "Conflicting calls before elder", "insight": "vod_two_callers" }
+]

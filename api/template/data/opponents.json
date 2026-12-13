@@ -1,0 +1,5 @@
+[
+  { "key": "alpha", "name": "Team Alpha", "region": "North America" },
+  { "key": "bravo", "name": "Team Bravo", "region": "Europe" },
+  { "key": "charlie", "name": "Team Charlie", "region": "Korea" }
+]
