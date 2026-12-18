@@ -19,7 +19,7 @@ import { RoleIcon } from "@/components/RoleIcon";
 import { citationHref, useAsk } from "@/components/shell/AskPanel";
 import { useSearch, type SearchResults } from "@/lib/api";
 import { APP_ROOT } from "@/lib/nav";
-import { useActiveRole } from "@/lib/session";
+import { useMemberRole } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 export const SUGGESTIONS = [
@@ -117,7 +117,7 @@ interface AskPillProps {
 export function AskPill({ placement = "down", suggestions = true, className }: AskPillProps) {
   const router = useRouter();
   const { ask } = useAsk();
-  const isCoach = useActiveRole() === "coach";
+  const isCoach = useMemberRole().staffView;
   const isMac = useIsMac();
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();

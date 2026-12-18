@@ -12,12 +12,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { localDate, useCalendar, useHomeStats } from "@/lib/api";
 import { EVENT_TYPES, groupByDay, shortDate, startTime } from "@/lib/home";
 import { APP_ROOT } from "@/lib/nav";
-import { useActiveRole } from "@/lib/session";
+import { useMemberRole } from "@/lib/session";
 
 /** Key takeaways from the latest debrief. */
 export function HighlightsCard() {
   const stats = useHomeStats();
-  const isCoach = useActiveRole() === "coach";
+  const { staffView } = useMemberRole();
   const highlights = stats.data?.highlights;
 
   return (
@@ -51,7 +51,7 @@ export function HighlightsCard() {
               </li>
             ))}
           </ul>
-          {isCoach && (
+          {staffView && (
             <Link
               href={`${APP_ROOT}/insights?source=${highlights.source_id}`}
               className="flex w-fit items-center gap-1.5 text-sm font-medium text-purple-strong underline-offset-4 hover:underline"
@@ -78,7 +78,7 @@ function useToday(): string | null {
 export function ScheduleCard() {
   const calendar = useCalendar();
   const today = useToday();
-  const isCoach = useActiveRole() === "coach";
+  const isCoach = useMemberRole().manage;
 
   return (
     <section aria-labelledby="schedule" className="flex flex-col gap-3">

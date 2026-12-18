@@ -2,13 +2,10 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 
+import { Providers } from "@/app/providers";
 import { AccessForm } from "@/components/access/AccessForm";
 
 export const metadata: Metadata = { title: "Enter your access code | Ryze" };
-
-function delay(ms: number) {
-  return { "--delay": `${ms}ms` } as React.CSSProperties;
-}
 
 export default function AccessPage() {
   return (
@@ -20,12 +17,9 @@ export default function AccessPage() {
       >
         <Image src="/brand/ryze-horizontal.svg" alt="" width={130} height={40} className="h-10 w-auto" loading="eager" unoptimized />
       </Link>
-      <section
-        className="rise flex w-full flex-col gap-8 rounded-[32px] border border-separator bg-card px-4 py-8 shadow-card sm:px-8 sm:py-10"
-        style={delay(100)}
-      >
+      <Providers>
         <AccessForm />
-      </section>
+      </Providers>
     </main>
   );
 }

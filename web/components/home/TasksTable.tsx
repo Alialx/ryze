@@ -47,7 +47,7 @@ import {
 } from "@/lib/api";
 import { PRIORITY_PILLS, shortDate, TASK_KIND_COLORS, TASK_STATUS_PILLS, taskStatusPill } from "@/lib/home";
 import { APP_ROOT } from "@/lib/nav";
-import { useActiveRole } from "@/lib/session";
+import { useMemberRole } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 const PREVIEW_ROWS = 5;
@@ -94,9 +94,11 @@ function useDebounced(value: string, delay: number): string {
 const PILL_BUTTON =
   "inline-flex h-9 items-center gap-1.5 rounded-full border border-separator bg-card px-3.5 text-sm transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none";
 
-/** Action items and AI-suggested to-dos, with filters. Players see only theirs. */
+/** Action items and AI-suggested to-dos, with filters. Players see only theirs; analysts see all, read-only. */
 export function TasksTable() {
-  const isCoach = useActiveRole() === "coach";
+  const { staffView: isCoach, manage } = useMemberRole();
+  // Players move their own tasks along; analysts can't change tasks (api/app/routers/tasks.py).
+  const readOnly = isCoach && !manage;
   const players = usePlayers();
   const [view, setView] = useState<TaskView>("all");
   const [showFilters, setShowFilters] = useState(false);
@@ -219,7 +221,7 @@ export function TasksTable() {
                   Clear filters
                 </button>
               </>
-            ) : isCoach ? (
+            ) : manage ? (
               <>
                 <span className="text-muted-foreground">No tasks yet.</span>
                 <button type="button" className="text-purple underline-offset-4 hover:underline" onClick={() => setAdding(true)}>
@@ -250,7 +252,7 @@ export function TasksTable() {
                 </thead>
                 <tbody>
                   {tasks.data.items.map((task) => (
-                    <TaskRow key={task.id} task={task} isCoach={isCoach} onEdit={() => setEditing(task)} />
+                    <TaskRow key={task.id} task={task} isCoach={manage} readOnly={readOnly} onEdit={() => setEditing(task)} />
                   ))}
                 </tbody>
               </table>
@@ -270,7 +272,7 @@ export function TasksTable() {
         )}
       </HomeCard>
 
-      {isCoach && (
+      {manage && (
         <>
           <TaskDialog open={adding} onOpenChange={setAdding} />
           <TaskDialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)} task={editing ?? undefined} />
@@ -280,7 +282,17 @@ export function TasksTable() {
   );
 }
 
-function TaskRow({ task, isCoach, onEdit }: { task: Task; isCoach: boolean; onEdit: () => void }) {
+function TaskRow({
+  task,
+  isCoach,
+  readOnly,
+  onEdit,
+}: {
+  task: Task;
+  isCoach: boolean;
+  readOnly: boolean;
+  onEdit: () => void;
+}) {
   const update = useUpdateTask();
   const suggested = task.status === "suggested";
   const kind = KIND_ICONS[task.kind];
@@ -303,7 +315,7 @@ function TaskRow({ task, isCoach, onEdit }: { task: Task; isCoach: boolean; onEd
       <td className="py-2.5 pl-4 align-middle">
         <Checkbox
           checked={done}
-          disabled={suggested || update.isPending}
+          disabled={suggested || readOnly || update.isPending}
           aria-label={suggested ? `Approve "${task.text}" before marking it done` : `Mark "${task.text}" as done`}
           onCheckedChange={(checked) => change({ status: checked ? "completed" : "scheduled" })}
         />
@@ -387,6 +399,7 @@ function TaskRow({ task, isCoach, onEdit }: { task: Task; isCoach: boolean; onEd
                   <ExternalLink className="size-4" strokeWidth={1.75} />
                 </Button>
               )}
+              {!readOnly && (
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={<Button variant="ghost" size="icon" aria-label={`More for "${task.text}"`} />}
@@ -411,6 +424,7 @@ function TaskRow({ task, isCoach, onEdit }: { task: Task; isCoach: boolean; onEd
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
+              )}
             </>
           )}
         </div>

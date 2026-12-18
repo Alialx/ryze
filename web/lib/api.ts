@@ -5,7 +5,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { ACCESS_PATH } from "@/lib/nav";
-import { getAccessToken, getActiveRole, isSessionConfirmed, markSignedOut, type MemberRole } from "@/lib/session";
+import type { InviteRole, MemberRole } from "@/lib/roles";
+import { getAccessToken, isSessionConfirmed, markSignedOut } from "@/lib/session";
 import type { SourceKind, UploadedPart } from "@/lib/uploads";
 
 export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
@@ -31,16 +32,52 @@ export interface StorageUsage {
   warning: boolean;
 }
 
-export interface MeRole {
+export interface Team {
+  id: string;
+  name: string;
+  /** A signed URL, or null for the initials fallback */
+  logo_url: string | null;
+}
+
+export interface Me {
+  team: Team;
   role: MemberRole;
-  /** Who they are, in the player role */
+  display_name: string;
+  /** A placeholder's static path or a signed URL */
+  avatar_url: string | null;
+  /** A player's roster entry */
   player: Player | null;
   tour_done: boolean;
 }
 
-export interface Me {
+export interface TeamMember {
+  user_id: string;
+  display_name: string;
+  avatar_url: string | null;
+  role: MemberRole;
+}
+
+export interface Invite {
+  role: InviteRole;
+  url: string;
+  expires_at: string;
+}
+
+export interface InvitePreview {
   team_name: string;
-  roles: MeRole[];
+  logo_url: string | null;
+  role: InviteRole;
+  /** Player links only: the roster, with entries already linked to a member marked taken */
+  players: (Player & { taken: boolean })[] | null;
+  already_member: boolean;
+}
+
+/** A profile picture: one of the placeholders, or an uploaded file. */
+export type AvatarChoice = { path: string } | { file: File };
+
+export interface ProfileInput {
+  display_name: string;
+  avatar: AvatarChoice;
 }
 
 export interface SearchResults {
@@ -79,10 +116,13 @@ export class ApiError extends Error {
   }
 }
 
-/** A request with the sign-in headers. Throws ApiError unless the response is ok. */
-export async function apiRequest(path: string, init?: RequestInit): Promise<Response> {
+/**
+ * A request with the sign-in headers. Throws ApiError unless the response is ok.
+ * Public requests (invite previews) may go without a session and never redirect.
+ */
+export async function apiRequest(path: string, init?: RequestInit, { isPublic = false } = {}): Promise<Response> {
   const token = await getAccessToken();
-  if (!token && !isSessionConfirmed()) {
+  if (!token && !isSessionConfirmed() && !isPublic) {
     // The app renders before RequireSession has checked the session. Without one, fail
     // quietly: RequireSession sends the visitor to the access screen, with no
     // "session ended" notice, since there never was one.
@@ -93,11 +133,10 @@ export async function apiRequest(path: string, init?: RequestInit): Promise<Resp
     headers: {
       Accept: "application/json",
       ...(token && { Authorization: `Bearer ${token}` }),
-      "X-Ryze-Role": getActiveRole(),
       ...init?.headers,
     },
   });
-  if (response.status === 401) {
+  if (response.status === 401 && !isPublic) {
     // Signed out, or signed in without a team: an access code fixes both.
     markSignedOut();
     window.location.assign(ACCESS_PATH);
@@ -110,8 +149,16 @@ export async function apiRequest(path: string, init?: RequestInit): Promise<Resp
   return response;
 }
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  return (await (await apiRequest(path, init)).json()) as T;
+export async function apiFetch<T>(path: string, init?: RequestInit, options?: { isPublic?: boolean }): Promise<T> {
+  return (await (await apiRequest(path, init, options)).json()) as T;
+}
+
+function profileForm(profile: ProfileInput): FormData {
+  const form = new FormData();
+  form.set("display_name", profile.display_name);
+  if ("file" in profile.avatar) form.set("avatar_file", profile.avatar.file);
+  else form.set("avatar_path", profile.avatar.path);
+  return form;
 }
 
 function postJson<T>(path: string, body: unknown): Promise<T> {
@@ -315,12 +362,25 @@ export const api = {
   addTask: (body: NewTask) => sendJson<Task>("POST", "/tasks", body),
   updateTask: (id: string, changes: TaskChanges) =>
     sendJson<Task>("PATCH", `/tasks/${id}?${query({ today: localDate() })}`, changes),
-  finishTour: (role: MemberRole) =>
-    apiFetch<Me>("/me/tour", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role }),
-    }),
+  finishTour: () => apiFetch<Me>("/me/tour", { method: "POST" }),
+  createTeam: (name: string, logo: File | null) => {
+    const form = new FormData();
+    form.set("name", name);
+    if (logo) form.set("logo", logo);
+    return apiFetch<Me>("/teams", { method: "POST", body: form });
+  },
+  updateProfile: (profile: ProfileInput) => apiFetch<Me>("/me/profile", { method: "PATCH", body: profileForm(profile) }),
+  members: (teamId: string) => apiFetch<TeamMember[]>(`/teams/${teamId}/members`),
+  invites: (teamId: string) => apiFetch<Invite[]>(`/teams/${teamId}/invites`),
+  resetInvite: (teamId: string, role: InviteRole) =>
+    apiFetch<Invite>(`/teams/${teamId}/invites/${role}/reset`, { method: "POST" }),
+  previewInvite: (token: string) =>
+    apiFetch<InvitePreview>(`/invites/${encodeURIComponent(token)}`, undefined, { isPublic: true }),
+  redeemInvite: (token: string, profile: ProfileInput, playerId: string | null) => {
+    const form = profileForm(profile);
+    if (playerId) form.set("player_id", playerId);
+    return apiFetch<Me>(`/invites/${encodeURIComponent(token)}/redeem`, { method: "POST", body: form });
+  },
 };
 
 export const queryKeys = {
@@ -329,6 +389,8 @@ export const queryKeys = {
   opponents: ["opponents"] as const,
   storageUsage: ["storage-usage"] as const,
   me: ["me"] as const,
+  members: (teamId: string) => ["members", teamId] as const,
+  invites: (teamId: string) => ["invites", teamId] as const,
   search: (q: string) => ["search", q] as const,
   homeStats: ["home-stats"] as const,
   calendar: ["calendar"] as const,
@@ -346,6 +408,27 @@ export function useOpponents() {
 
 export function useMe() {
   return useQuery({ queryKey: queryKeys.me, queryFn: api.me, staleTime: Infinity });
+}
+
+export function useMembers(teamId: string | undefined) {
+  return useQuery({ queryKey: queryKeys.members(teamId ?? ""), queryFn: () => api.members(teamId!), enabled: !!teamId });
+}
+
+/** The team's Coach, Analyst and Player links. Opening them creates any that are missing. */
+export function useInvites(teamId: string | undefined) {
+  return useQuery({ queryKey: queryKeys.invites(teamId ?? ""), queryFn: () => api.invites(teamId!), enabled: !!teamId });
+}
+
+/** Revokes a role's link and makes a new one. */
+export function useResetInvite(teamId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (role: InviteRole) => api.resetInvite(teamId!, role),
+    onSuccess: (invite) =>
+      queryClient.setQueryData<Invite[]>(queryKeys.invites(teamId ?? ""), (current) =>
+        current?.map((i) => (i.role === invite.role ? invite : i)),
+      ),
+  });
 }
 
 /** Keyword search for the Ask Ryze pill. Keeps the last results while the next ones load. */

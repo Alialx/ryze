@@ -12,7 +12,7 @@ import { AsciiBrain } from "@/components/landing/AsciiBrain";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCalendar, type CalendarEvent } from "@/lib/api";
 import { EVENT_TYPES, timeRange } from "@/lib/home";
-import { useActiveRole } from "@/lib/session";
+import { useMemberRole } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 // Buttons on the dark card: white only on --purple-strong, and --purple-strong on white.
@@ -28,7 +28,7 @@ export function connectGoogleCalendar() {
 /** The main focus of Home: the next event of any type, on a solid dark purple card. */
 export function UpNextCard() {
   const calendar = useCalendar();
-  const isCoach = useActiveRole() === "coach";
+  const isCoach = useMemberRole().manage;
   const [briefFor, setBriefFor] = useState<CalendarEvent | null>(null);
   const [adding, setAdding] = useState(false);
   const event = calendar.data?.up_next ?? null;
