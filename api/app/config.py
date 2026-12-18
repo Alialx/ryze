@@ -53,6 +53,11 @@ class Settings(BaseSettings):
     # Browser origins allowed to call the API (the Next.js dev server)
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
 
+    # Invite links: the web app's address they open, and the secret that encrypts their tokens
+    # so a head coach can copy the same link again. Set a long random INVITE_SECRET in production.
+    web_base_url: str = "http://localhost:3000"
+    invite_secret: str = "dev-invite-secret-change-me"
+
     @property
     def storage_path(self) -> Path:
         """STORAGE_DIR resolved against the repo root when it is relative."""
