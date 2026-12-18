@@ -37,6 +37,10 @@ export function citationHref(citation: Pick<Citation, "source_id" | "source_kind
   return `${APP_ROOT}/library`;
 }
 
+/** A full-height panel that slides in from the right, for Dialog content. */
+export const SLIDE_OVER_CLASS =
+  "top-0 right-0 left-auto flex h-svh max-h-none w-full max-w-md translate-x-0 translate-y-0 flex-col gap-6 overflow-y-auto rounded-none rounded-l-card bg-card p-6 duration-400 ease-glide data-closed:zoom-out-100 data-closed:slide-out-to-right data-open:zoom-in-100 data-open:slide-in-from-right sm:max-w-md";
+
 export function AskProvider({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState("");
@@ -59,7 +63,7 @@ export function AskProvider({ children }: { children: React.ReactNode }) {
     <AskContext.Provider value={value}>
       {children}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="top-0 right-0 left-auto flex h-svh max-h-none w-full max-w-md translate-x-0 translate-y-0 flex-col gap-6 overflow-y-auto rounded-none rounded-l-card bg-card p-6 duration-400 ease-glide data-closed:zoom-out-100 data-closed:slide-out-to-right data-open:zoom-in-100 data-open:slide-in-from-right sm:max-w-md">
+        <DialogContent className={SLIDE_OVER_CLASS}>
           <div className="flex flex-col gap-1 pr-8">
             <p className="flex items-center gap-1.5 text-sm text-purple">
               <Sparkles className="size-4" strokeWidth={1.75} aria-hidden />

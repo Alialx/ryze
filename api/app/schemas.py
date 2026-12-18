@@ -1,8 +1,8 @@
 import uuid
-from datetime import datetime
-from typing import Literal
+from datetime import date, datetime
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.services.storage import MAX_PARTS, PART_SIZE
 
@@ -29,6 +29,9 @@ class SourceOut(BaseModel):
     id: uuid.UUID
     kind: str
     filename: str
+    title: str | None
+    description: str | None
+    tags: list[str]
     mime: str | None
     size_bytes: int | None
     status: str
@@ -41,6 +44,9 @@ class SourceOut(BaseModel):
 
 class UploadInitIn(BaseModel):
     filename: str = Field(min_length=1, max_length=500)
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+    tags: list[Annotated[str, Field(min_length=1, max_length=50)]] = Field(default_factory=list, max_length=20)
     size_bytes: int = Field(gt=0, le=PART_SIZE * MAX_PARTS)
     # Browsers leave this empty for types they don't know, such as .md
     mime: str = Field(default="", max_length=200)
@@ -48,6 +54,26 @@ class UploadInitIn(BaseModel):
     quick_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
     # The player the file is about. Players' uploads are always tagged to themselves.
     player_id: uuid.UUID | None = None
+
+    @field_validator("title")
+    @classmethod
+    def clean_title(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        title = value.strip()
+        if not title:
+            raise ValueError("Title is required")
+        return title
+
+    @field_validator("description")
+    @classmethod
+    def clean_description(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+    @field_validator("tags")
+    @classmethod
+    def clean_tags(cls, values: list[str]) -> list[str]:
+        return list(dict.fromkeys(value.strip() for value in values if value.strip()))
 
 
 class UploadPartOut(BaseModel):
@@ -73,7 +99,7 @@ class UploadedPartIn(BaseModel):
 class UploadCompleteIn(BaseModel):
     source_id: uuid.UUID
     parts: list[UploadedPartIn] = Field(min_length=1, max_length=MAX_PARTS)
-    # False keeps the file without transcribing, reading or tagging it. Coaches only.
+    # False keeps the file without transcribing, reading or tagging it.
     process: bool = True
 
 
@@ -114,6 +140,7 @@ class SearchSourceOut(BaseModel):
     id: uuid.UUID
     kind: str
     filename: str
+    title: str | None
 
 
 class SearchInsightOut(BaseModel):
@@ -177,3 +204,141 @@ class InsightOut(BaseModel):
 class SourceDetailOut(SourceOut):
     transcript: TranscriptOut | None = None
     insights: list[InsightOut] = []
+
+
+# Home: events, tasks and stats
+
+EventType = Literal["scrim", "match", "review", "one_on_one", "weekly_sync"]
+TaskStatus = Literal["suggested", "scheduled", "in_progress", "completed", "dismissed"]
+TaskPriority = Literal["high", "medium", "low"]
+TaskKind = Literal["message", "call", "meeting", "review", "note"]
+
+
+class EventOut(BaseModel):
+    id: uuid.UUID
+    type: str
+    title: str
+    starts_at: datetime
+    ends_at: datetime
+    meeting_url: str | None
+    opponent: OpponentOut | None
+    participants: list[PlayerOut]
+
+
+class CalendarOut(BaseModel):
+    # False until the team has any events; Google Calendar sync comes later
+    connected: bool
+    up_next: EventOut | None
+    events: list[EventOut]
+
+
+class EventIn(BaseModel):
+    type: EventType
+    title: str = Field(min_length=1, max_length=200)
+    starts_at: datetime
+    ends_at: datetime
+    opponent_id: uuid.UUID | None = None
+    meeting_url: str | None = Field(default=None, max_length=2000, pattern=r"^https?://")
+    participant_player_ids: list[uuid.UUID] = Field(default=[], max_length=20)
+
+
+class BriefInsightOut(BaseModel):
+    id: uuid.UUID
+    source_id: uuid.UUID
+    source_kind: str
+    summary: str
+    text: str
+    vod_seconds: int | None
+
+
+class EventBriefOut(BaseModel):
+    event: EventOut
+    # What the brief is built from, such as "Notes about Team Alpha"
+    about: str
+    insights: list[BriefInsightOut]
+
+
+class TaskRelatedOut(BaseModel):
+    kind: Literal["event", "opponent", "vod", "file"]
+    id: uuid.UUID
+    label: str
+    # Where it links: opponents and VODs have pages; an event links to its opponent, if any
+    opponent_id: uuid.UUID | None = None
+
+
+class TaskOut(BaseModel):
+    id: uuid.UUID
+    text: str
+    kind: str
+    source: str
+    status: str
+    overdue: bool
+    priority: str
+    due_date: date | None
+    player: PlayerOut | None
+    related: TaskRelatedOut | None
+    insight_id: uuid.UUID | None
+    created_at: datetime
+
+
+class TaskListOut(BaseModel):
+    items: list[TaskOut]
+    total: int
+
+
+class TaskIn(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+    player_id: uuid.UUID | None = None
+    due_date: date | None = None
+    priority: TaskPriority = "medium"
+    kind: TaskKind = "note"
+    event_id: uuid.UUID | None = None
+    opponent_id: uuid.UUID | None = None
+    source_id: uuid.UUID | None = None
+
+
+class TaskPatchIn(BaseModel):
+    """Only the fields sent are changed. Approving an AI suggestion sets status to scheduled."""
+
+    text: str | None = Field(default=None, min_length=1, max_length=500)
+    player_id: uuid.UUID | None = None
+    due_date: date | None = None
+    status: Literal["scheduled", "in_progress", "completed", "dismissed"] | None = None
+    priority: TaskPriority | None = None
+    kind: TaskKind | None = None
+
+
+class StatOut(BaseModel):
+    value: float
+    previous: float  # the same number a week (or a patch) ago, for the change badge
+
+
+class PatchStatOut(StatOut):
+    label: str
+
+
+class SnapshotOut(BaseModel):
+    vod_hours: StatOut
+    insights_this_week: StatOut
+    patch_changes: PatchStatOut
+
+
+class HighlightsOut(BaseModel):
+    title: str
+    date: date
+    source_id: uuid.UUID  # the debrief; "View full recap" opens its insights
+    takeaways: list[str]
+
+
+class HomeCountsOut(BaseModel):
+    due_today: int
+    open_action_items: int
+    to_review: int
+
+
+class HomeStatsOut(BaseModel):
+    counts: HomeCountsOut
+    snapshot: SnapshotOut | None  # coaches
+    for_you: list[BriefInsightOut] | None  # players: new insights and clips tagged to them
+    highlights: HighlightsOut | None
+    latest_vod_id: uuid.UUID | None

@@ -2,11 +2,13 @@
   "timezone": "Asia/Kuala_Lumpur",
   "note": "day_offset 0 is the day the seed runs; times are local to the timezone above",
   "events": [
-    { "key": "review_alpha", "type": "review", "opponent": "alpha", "day_offset": 0, "start": "10:00", "duration_minutes": 60 },
-    { "key": "scrim_bravo", "type": "scrim", "opponent": "bravo", "day_offset": 0, "start": "15:00", "duration_minutes": 180 },
-    { "key": "one_on_one_mid", "type": "one_on_one", "opponent": null, "day_offset": 1, "start": "11:00", "duration_minutes": 45 },
-    { "key": "scrim_charlie", "type": "scrim", "opponent": "charlie", "day_offset": 2, "start": "15:00", "duration_minutes": 180 },
-    { "key": "review_bravo", "type": "review", "opponent": "bravo", "day_offset": 4, "start": "14:00", "duration_minutes": 90 },
-    { "key": "match_charlie", "type": "match", "opponent": "charlie", "day_offset": 6, "start": "18:00", "duration_minutes": 180 }
+    { "key": "scrim_alpha", "type": "scrim", "title": "Scrim vs Team Alpha", "opponent": "alpha", "day_offset": -1, "start": "19:00", "duration_minutes": 180, "participants": ["top", "jungle", "mid", "bot", "support"] },
+    { "key": "review_alpha", "type": "review", "title": "VOD review: Team Alpha", "opponent": "alpha", "day_offset": 0, "start": "10:00", "duration_minutes": 60, "participants": ["top", "jungle", "mid", "bot", "support"] },
+    { "key": "weekly_sync", "type": "weekly_sync", "title": "Weekly sync", "opponent": null, "day_offset": 0, "start": "12:00", "duration_minutes": 60, "meeting_url": "https://meet.example.com/ryze-weekly-sync", "participants": ["top", "jungle", "mid", "bot", "support"] },
+    { "key": "scrim_bravo", "type": "scrim", "title": "Scrim vs Team Bravo", "opponent": "bravo", "day_offset": 0, "start": "15:00", "duration_minutes": 180, "participants": ["top", "jungle", "mid", "bot", "support"] },
+    { "key": "one_on_one_mid", "type": "one_on_one", "title": "1:1 with Player Mid", "opponent": null, "day_offset": 1, "start": "11:00", "duration_minutes": 45, "participants": ["mid"] },
+    { "key": "scrim_charlie", "type": "scrim", "title": "Scrim vs Team Charlie", "opponent": "charlie", "day_offset": 2, "start": "15:00", "duration_minutes": 180, "participants": ["top", "jungle", "mid", "bot", "support"] },
+    { "key": "review_bravo", "type": "review", "title": "VOD review: Team Bravo", "opponent": "bravo", "day_offset": 4, "start": "14:00", "duration_minutes": 90, "participants": ["top", "jungle", "mid", "bot", "support"] },
+    { "key": "match_charlie", "type": "match", "title": "Match vs Team Charlie", "opponent": "charlie", "day_offset": 6, "start": "18:00", "duration_minutes": 180, "participants": ["top", "jungle", "mid", "bot", "support"] }
   ]
 }

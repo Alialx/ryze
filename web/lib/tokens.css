@@ -6,8 +6,9 @@
 
 :root {
   /* Colour tokens (light theme) */
-  --bg: #faf9fe;
+  --bg: #f8f9fd;
   --card: #ffffff;
+  --white: #ffffff; /* icons and text on --purple and --purple-strong only */
   --text: #111111;
   --muted: #66627c;
   --border: #918daf; /* inputs and outline buttons, where the edge shows the control */
@@ -24,6 +25,15 @@
   --destructive: var(--purple-strong);
   --destructive-text: #ffffff;
   --brain-light: #dadffc; /* lightest purple in the landing page brain; also the bubble bar hover */
+  --blue: #77acf8;
+  --blue-soft: #9bcaf8;
+  --blue-tint: #c3ddf8;
+  /* Tints with dark text, only for completed and overdue, positive and negative changes, and high priority */
+  --success-tint: #dcfae6;
+  --success-text: #067647;
+  --danger-tint: #fee4e2;
+  --danger-text: #b42318;
+  --low-text: #6b6b6b; /* low priority pills */
   --win: #22a06b;
   --loss: #e5484d;
 

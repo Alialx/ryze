@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from app.auth import current_member, current_user_id
 from app.config import get_settings
 from app.pipeline.runner import fail_interrupted, open_session
-from app.routers import ask, me, opponents, players, search, sources, storage, uploads, vods
+from app.routers import ask, events, home, me, opponents, players, search, sources, storage, tasks, uploads, vods
 from app.services.storage import InvalidPartsError, StorageError
 
 logger = logging.getLogger(__name__)
@@ -51,6 +51,10 @@ for router in (
     search.router,
     ask.router,
     sources.router,
+    home.router,
+    events.calendar_router,
+    events.router,
+    tasks.router,
 ):
     app.include_router(router, dependencies=[Depends(current_member)])
 # /me works before a role is chosen, so it needs a signed-in user but no role.

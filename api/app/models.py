@@ -31,9 +31,9 @@ from app.db import Base
 EMBEDDING_DIM = 384
 
 ROLES = ("top", "jungle", "mid", "bot", "support")
-EVENT_TYPES = ("scrim", "match", "review", "one_on_one")
+EVENT_TYPES = ("scrim", "match", "review", "one_on_one", "weekly_sync")
 SOURCE_KINDS = ("vod", "audio", "pdf", "image", "note", "sheet")
-# stored: kept without processing, which a coach can start later
+# stored: kept without processing, which its uploader can start later
 SOURCE_STATUSES = ("uploading", "queued", "processing", "ready", "stored", "failed")
 STORAGE_BACKENDS = ("local", "r2")
 PHASES = ("draft", "early", "mid", "late")
@@ -43,6 +43,12 @@ INSIGHT_STATUSES = ("suggested", "approved")
 MARKER_KINDS = ("event", "note")
 VISIBILITIES = ("team", "staff_only")
 MEMBER_ROLES = ("coach", "player")
+# Action items double as the Home tasks table. "suggested" is an AI to-do a coach has not
+# approved yet; "dismissed" hides one. Overdue is not stored: due before today, not completed.
+TASK_SOURCES = ("coach", "ai")
+TASK_STATUSES = ("suggested", "scheduled", "in_progress", "completed", "dismissed")
+TASK_PRIORITIES = ("high", "medium", "low")
+TASK_KINDS = ("message", "call", "meeting", "review", "note")
 
 
 def one_of(column: str, values: tuple[str, ...], name: str) -> CheckConstraint:
@@ -112,11 +118,17 @@ class Event(Base):
     id: Mapped[uuid.UUID] = uuid_pk()
     team_id: Mapped[uuid.UUID] = team_fk()
     type: Mapped[str] = mapped_column(String(20), nullable=False)
+    # Shown on Home; when empty, the type and opponent make one ("Scrim vs Team Alpha")
+    title: Mapped[str | None] = mapped_column(String(200))
     opponent_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("opponents.id", ondelete="SET NULL"), index=True
     )
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    meeting_url: Mapped[str | None] = mapped_column(Text)
+    participant_player_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID(as_uuid=True)), nullable=False, default=list, server_default="{}"
+    )
     gcal_event_id: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = created_at_col()
 
@@ -134,6 +146,9 @@ class Source(Base):
     team_id: Mapped[uuid.UUID] = team_fk()
     kind: Mapped[str] = mapped_column(String(20), nullable=False)
     filename: Mapped[str] = mapped_column(String(500), nullable=False)
+    title: Mapped[str | None] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(Text)
+    tags: Mapped[list[str]] = mapped_column(ARRAY(String), nullable=False, default=list, server_default="{}")
     storage_backend: Mapped[str] = mapped_column(
         String(10), nullable=False, default="local", server_default="local"
     )
@@ -215,18 +230,43 @@ class Insight(Base):
 
 class ActionItem(Base):
     __tablename__ = "action_items"
+    __table_args__ = (
+        one_of("source", TASK_SOURCES, "ck_action_items_source"),
+        one_of("status", TASK_STATUSES, "ck_action_items_status"),
+        one_of("priority", TASK_PRIORITIES, "ck_action_items_priority"),
+        one_of("kind", TASK_KINDS, "ck_action_items_kind"),
+    )
 
     id: Mapped[uuid.UUID] = uuid_pk()
     team_id: Mapped[uuid.UUID] = team_fk()
-    insight_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("insights.id", ondelete="CASCADE"), nullable=False, index=True
+    # The insight it came from; empty for tasks a coach added by hand
+    insight_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("insights.id", ondelete="CASCADE"), index=True
     )
     player_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("players.id", ondelete="SET NULL"), index=True
     )
     text: Mapped[str] = mapped_column(Text, nullable=False)
     due_date: Mapped[date | None] = mapped_column(Date)
-    done: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    source: Mapped[str] = mapped_column(String(10), nullable=False, default="coach", server_default="coach")
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="scheduled", server_default="scheduled"
+    )
+    priority: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="medium", server_default="medium"
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, default="note", server_default="note")
+    # What the task is related to, shown and linked in the tasks table
+    event_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("events.id", ondelete="SET NULL"), index=True
+    )
+    opponent_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("opponents.id", ondelete="SET NULL"), index=True
+    )
+    source_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sources.id", ondelete="SET NULL"), index=True
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # a Supabase user id
     created_at: Mapped[datetime] = created_at_col()
 
 

@@ -1,14 +1,19 @@
 import { Providers } from "@/app/providers";
 import { AskProvider } from "@/components/shell/AskPanel";
 import { BubbleBar } from "@/components/shell/BubbleBar";
+import { DropOverlay } from "@/components/shell/DropOverlay";
+import { ProcessingTray } from "@/components/shell/ProcessingTray";
 import { RequireSession } from "@/components/shell/RequireSession";
 import { TopBar } from "@/components/shell/TopBar";
 import { Tour } from "@/components/shell/Tour";
+import { UploadProvider } from "@/components/shell/UploadProvider";
+import { Toaster } from "@/components/ui/sonner";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
     <RequireSession>
       <Providers>
+        <UploadProvider>
         <AskProvider>
           <BubbleBar />
           {/* Room on the left for the bubble bar, or at the bottom on phones, so nothing sits under it */}
@@ -17,7 +22,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <main>{children}</main>
           </div>
           <Tour />
+          <DropOverlay />
+          <ProcessingTray />
+          <Toaster />
         </AskProvider>
+        </UploadProvider>
       </Providers>
     </RequireSession>
   );

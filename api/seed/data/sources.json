@@ -6,7 +6,10 @@
     "object_key": "seed/scrim-team-alpha-g2.mp4",
     "mime": "video/mp4",
     "size_bytes": 1850000000,
-    "uploaded_by": "Head coach"
+    "uploaded_by": "Head coach",
+    "event": "scrim_alpha",
+    "duration_seconds": 2040,
+    "hours_ago": 14
   },
   {
     "key": "debrief_alpha",
@@ -15,7 +18,10 @@
     "object_key": "seed/debrief-team-alpha.m4a",
     "mime": "audio/mp4",
     "size_bytes": 18400000,
-    "uploaded_by": "Head coach"
+    "uploaded_by": "Head coach",
+    "event": "scrim_alpha",
+    "duration_seconds": 900,
+    "hours_ago": 13
   },
   {
     "key": "note_bravo",
@@ -24,7 +30,8 @@
     "object_key": "seed/team-bravo-scouting.md",
     "mime": "text/markdown",
     "size_bytes": 6200,
-    "uploaded_by": "Analyst"
+    "uploaded_by": "Analyst",
+    "hours_ago": 30
   },
   {
     "key": "sheet_draft",
@@ -33,6 +40,7 @@
     "object_key": "seed/draft-pool.xlsx",
     "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "size_bytes": 42000,
-    "uploaded_by": "Analyst"
+    "uploaded_by": "Analyst",
+    "hours_ago": 200
   }
 ]

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app import models as m
 from seed.seed import stable_id
 from tests.conftest import DEV_TEAM_ID
+from tests.test_pipeline import upload
 from tests.test_permissions import JUNGLE, PLAYER, player  # noqa: F401  (fixture)
 
 
@@ -15,6 +16,23 @@ def test_search_finds_players_opponents_files_and_insights(client: TestClient) -
     assert body["sources"] and all("alpha" in s["filename"] for s in body["sources"])
     assert body["insights"] and body["insights"][0]["source_kind"]
     assert client.get("/search", params={"q": "jungle"}).json()["players"][0]["ign"] == "Player Jungle"
+
+
+def test_search_matches_source_title_and_returns_it_as_the_label(
+    client: TestClient, db_session: Session
+) -> None:
+    source_id = upload(client, b"review", "notes.md", process=False).json()["id"]
+    source = db_session.get(m.Source, uuid.UUID(source_id))
+    assert source is not None
+    source.title = "Finals review"
+    source.tags = ["objective review"]
+    db_session.commit()
+
+    for query in ("finals", "objective"):
+        files = client.get("/search", params={"q": query}).json()["sources"]
+        assert len(files) == 1
+        assert files[0]["id"] == source_id
+        assert files[0]["title"] == "Finals review"
 
 
 def test_wildcards_are_taken_literally(client: TestClient) -> None:

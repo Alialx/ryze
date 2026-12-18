@@ -154,20 +154,27 @@ def test_store_only_keeps_the_file_and_can_be_processed_later(client: TestClient
     assert client.post(f"/sources/{source_id}/process").status_code == 409
 
 
-def test_players_upload_notes_that_wait_for_a_coach(
+def test_players_store_and_process_their_own_notes(
     player: TestClient, db_session: Session  # noqa: F811
 ) -> None:
-    refused = upload(player, NOTE, "mine.md", process=False, headers=PLAYER)
-    assert refused.status_code == 403
-    assert refused.json()["detail"] == "Only coaches can store files without processing them"
+    stored = upload(player, NOTE, "mine.md", process=False, headers=PLAYER)
+    assert stored.status_code == 200, stored.text
+    source_id = stored.json()["id"]
+    assert stored.json()["status"] == "stored"
+    assert insights_of(db_session, source_id) == []
 
-    source_id = upload(player, NOTE + b" Again.", "mine2.md", headers=PLAYER).json()["id"]
+    processed = player.post(f"/sources/{source_id}/process", headers=PLAYER)
+    assert processed.status_code == 202, processed.text
+    assert source_row(db_session, source_id).status == "ready"
     cards = insights_of(db_session, source_id)
     assert cards and all(card.player_ids[0] == JUNGLE for card in cards)
     # Suggested cards stay hidden from players until a coach approves them.
     assert player.get(f"/sources/{source_id}", headers=PLAYER).json()["insights"] == []
     assert len(player.get(f"/sources/{source_id}").json()["insights"]) == 3
-    assert player.post(f"/sources/{source_id}/process", headers=PLAYER).status_code == 403
+    assert player.post(f"/sources/{source_id}/process", headers=PLAYER).status_code == 409
+
+    coach_source = upload(player, NOTE + b" Coach.", "coach.md").json()["id"]
+    assert player.post(f"/sources/{coach_source}/process", headers=PLAYER).status_code == 404
 
 
 def test_a_damaged_file_fails_clearly_and_leaves_no_temp_files(

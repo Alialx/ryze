@@ -130,10 +130,14 @@ def init_upload(
         .where(Source.team_id == member.team_id, Source.quick_hash == payload.quick_hash)
         .with_for_update()
     )
-    if source is not None and source.status not in ("uploading", "failed"):
-        return UploadInitOut(duplicate=True, source=SourceOut.model_validate(source))
     if source is not None and member.role != "coach" and source.player_id != member.player_id:
-        raise HTTPException(409, "A teammate is already uploading this file")
+        raise HTTPException(409, "This file belongs to another member")
+    if source is not None and source.status not in ("uploading", "failed"):
+        source.title = payload.title or payload.filename
+        source.description = payload.description
+        source.tags = payload.tags
+        db.commit()
+        return UploadInitOut(duplicate=True, source=SourceOut.model_validate(source))
     check_limits(db, member.team_id, payload.size_bytes, source.id if source else None)
 
     storage = get_storage()
@@ -148,6 +152,9 @@ def init_upload(
     upload_id = storage.start_upload(key, mime)
     source.kind = kind
     source.filename = payload.filename
+    source.title = payload.title or payload.filename
+    source.description = payload.description
+    source.tags = payload.tags
     source.mime = mime
     source.size_bytes = payload.size_bytes
     source.status = "uploading"
@@ -195,8 +202,6 @@ def complete_upload(
     background: BackgroundTasks,
     db: Session = Depends(get_db),
 ) -> Source:
-    if not payload.process and member.role != "coach":
-        raise HTTPException(403, "Only coaches can store files without processing them")
     source = get_source_locked(db, payload.source_id, member)
     if source.status in ("queued", "processing", "ready", "stored"):
         return source  # a repeated request after the first one succeeded

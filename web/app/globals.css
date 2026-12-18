@@ -25,6 +25,13 @@
   --color-purple-soft: var(--purple-soft);
   --color-purple-tint: var(--purple-tint);
   --color-brain-light: var(--brain-light);
+  --color-blue: var(--blue);
+  --color-blue-soft: var(--blue-soft);
+  --color-blue-tint: var(--blue-tint);
+  --color-success-tint: var(--success-tint);
+  --color-success-text: var(--success-text);
+  --color-danger-tint: var(--danger-tint);
+  --color-danger-text: var(--danger-text);
   --color-win: var(--win);
   --color-loss: var(--loss);
 
@@ -91,31 +98,15 @@
   }
 }
 
-/* Landing page: the logo fades in, then a sweep of light crosses it once. */
+/* Landing page: the logo fades and scales in. Solid fills only, so no sweep of light. */
 .logo-reveal {
   animation: logo-reveal 700ms ease-out both;
-}
-
-/* Masked by the logo, so the light only touches its shapes. */
-.logo-reveal::after {
-  position: absolute;
-  inset: 0;
-  content: "";
-  background: linear-gradient(105deg, transparent 40%, rgb(255 255 255 / 0.6) 50%, transparent 60%) 100% 0 / 300% 100% no-repeat;
-  mask: url("/brand/ryze-horizontal.svg") 0 0 / 100% 100% no-repeat;
-  animation: logo-sweep 1100ms ease-in-out 500ms both;
 }
 
 @keyframes logo-reveal {
   from {
     opacity: 0;
     transform: scale(0.92);
-  }
-}
-
-@keyframes logo-sweep {
-  to {
-    background-position: 0% 0;
   }
 }
 
