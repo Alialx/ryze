@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.auth import CurrentMember
 from app.db import get_db
 from app.models import Event, Insight, Opponent, Player, Source
-from app.permissions import CoachMember, visible_insights
+from app.permissions import ManageContentMember, visible_insights
 from app.schemas import (
     BriefInsightOut,
     CalendarOut,
@@ -110,7 +110,7 @@ def check_team_rows(db: Session, team_id: uuid.UUID, model, ids: set[uuid.UUID],
 
 
 @router.post("", response_model=EventOut, status_code=201)
-def add_event(body: EventIn, member: CoachMember, db: Session = Depends(get_db)) -> EventOut:
+def add_event(body: EventIn, member: ManageContentMember, db: Session = Depends(get_db)) -> EventOut:
     if body.ends_at <= body.starts_at:
         raise HTTPException(422, "The event must end after it starts")
     check_team_rows(db, member.team_id, Opponent, {body.opponent_id} - {None}, "Opponent")

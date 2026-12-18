@@ -1,4 +1,4 @@
-"""Who is calling: a verified Supabase user, acting in one role for one team.
+"""Who is calling: a verified Supabase user, acting in their team role.
 
 Every router in main.py requires current_member, and every query on a team's tables
 must filter by member.team_id.
@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
-from app.models import Membership
+from app.models import TeamMember
 
 logger = logging.getLogger(__name__)
 
@@ -29,8 +29,10 @@ CLOCK_LEEWAY_SECONDS = 30
 class Member:
     user_id: uuid.UUID
     team_id: uuid.UUID
-    role: str  # "coach" or "player"
-    player_id: uuid.UUID | None  # who they are, in the player role
+    role: str
+    player_id: uuid.UUID | None
+    display_name: str
+    avatar_url: str | None
 
 
 @lru_cache
@@ -65,25 +67,32 @@ def current_user_id(authorization: Annotated[str | None, Header()] = None) -> uu
         raise HTTPException(401, "Your sign-in has expired. Sign in again") from error
 
 
+def optional_user_id(authorization: Annotated[str | None, Header()] = None) -> uuid.UUID | None:
+    """The signed-in user, or None for public routes that also work signed out."""
+    if not authorization:
+        return None
+    try:
+        return current_user_id(authorization)
+    except HTTPException:
+        return None
+
+
 def current_member(
     user_id: Annotated[uuid.UUID, Depends(current_user_id)],
     db: Annotated[Session, Depends(get_db)],
-    x_ryze_role: Annotated[str | None, Header()] = None,
 ) -> Member:
-    memberships = db.scalars(
-        select(Membership)
-        .where(Membership.user_id == user_id)
-        .order_by(Membership.created_at.desc(), Membership.id)
-    ).all()
-    if not memberships:
+    member = db.scalar(select(TeamMember).where(TeamMember.user_id == user_id))
+    if member is None:
         # 401, so the web app sends them to the access code screen
         raise HTTPException(401, "Enter an access code to continue")
-    # redeem_access_code keeps each user in one team.
-    team_id = memberships[0].team_id
-    for membership in memberships:
-        if membership.team_id == team_id and membership.role == x_ryze_role:
-            return Member(user_id, team_id, membership.role, membership.player_id)
-    raise HTTPException(403, "Choose a role you have in this team")
+    return Member(
+        user_id,
+        member.team_id,
+        member.role,
+        member.player_id,
+        member.display_name,
+        member.avatar_url,
+    )
 
 
 CurrentMember = Annotated[Member, Depends(current_member)]

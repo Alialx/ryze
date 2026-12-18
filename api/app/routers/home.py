@@ -10,7 +10,7 @@ from app.auth import CurrentMember, Member
 from app.db import get_db
 from app.models import ActionItem, Event, Insight, Opponent, Source
 from app.patch import CURRENT_PATCH
-from app.permissions import visible_insights
+from app.permissions import can, visible_insights
 from app.routers.events import event_title
 from app.routers.tasks import OPEN_STATUSES, task_scope, today_utc
 from app.schemas import (
@@ -40,7 +40,7 @@ def tagged_to_player(member: Member):
 
 def home_counts(db: Session, member: Member, today: date, now: datetime) -> HomeCountsOut:
     open_tasks = task_scope(member).where(ActionItem.status.in_(OPEN_STATUSES))
-    if member.role == "coach":
+    if can(member, "view_staff_insights"):
         to_review = count(
             db, select(Insight.id).where(Insight.team_id == member.team_id, Insight.status == "suggested")
         ) + count(db, task_scope(member).where(ActionItem.status == "suggested"))
@@ -153,13 +153,13 @@ def home_stats(
     vods = select(Source.id).where(
         Source.team_id == member.team_id, Source.kind == "vod", Source.status == "ready"
     )
-    if member.role != "coach":
+    is_staff = can(member, "view_staff_insights")
+    if not is_staff:
         vods = vods.where(Source.player_id == member.player_id)
-    is_coach = member.role == "coach"
     return HomeStatsOut(
         counts=home_counts(db, member, today or today_utc(), now),
-        snapshot=snapshot(db, member, now) if is_coach else None,
-        for_you=None if is_coach else for_you(db, member),
+        snapshot=snapshot(db, member, now) if is_staff else None,
+        for_you=None if is_staff else for_you(db, member),
         highlights=highlights(db, member),
         latest_vod_id=db.scalar(vods.order_by(Source.created_at.desc(), Source.id).limit(1)),
     )

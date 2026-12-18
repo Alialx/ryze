@@ -19,7 +19,7 @@ from app.config import get_settings
 from app.db import get_db
 from app.media_types import FILE_TYPES, extension
 from app.models import Player, Source
-from app.permissions import upload_player_id
+from app.permissions import can, upload_player_id
 from app.pipeline.runner import run_pipeline
 from app.schemas import (
     SourceOut,
@@ -50,8 +50,11 @@ def part_count(size_bytes: int) -> int:
 def get_source_locked(db: Session, source_id: uuid.UUID, member: Member) -> Source:
     """A source of the member's team. Players can only reach the files tagged to them."""
     statement = select(Source).where(Source.id == source_id, Source.team_id == member.team_id)
-    if member.role != "coach":
-        statement = statement.where(Source.player_id == member.player_id)
+    if not can(member, "manage_content"):
+        if can(member, "view_staff_insights"):
+            statement = statement.where(Source.uploaded_by == member.display_name)
+        else:
+            statement = statement.where(Source.player_id == member.player_id)
     source = db.scalar(statement.with_for_update())
     if source is None:
         raise HTTPException(404, "Source not found")
@@ -130,8 +133,12 @@ def init_upload(
         .where(Source.team_id == member.team_id, Source.quick_hash == payload.quick_hash)
         .with_for_update()
     )
-    if source is not None and member.role != "coach" and source.player_id != member.player_id:
-        raise HTTPException(409, "This file belongs to another member")
+    if source is not None and not can(member, "manage_content"):
+        if can(member, "view_staff_insights"):
+            if source.uploaded_by != member.display_name:
+                raise HTTPException(409, "This file belongs to another member")
+        elif source.player_id != member.player_id:
+            raise HTTPException(409, "This file belongs to another member")
     if source is not None and source.status not in ("uploading", "failed"):
         source.title = payload.title or payload.filename
         source.description = payload.description
@@ -167,9 +174,12 @@ def init_upload(
     source.duration_seconds = None
     source.upload_id = upload_id
     source.player_id = player_id
-    source.uploaded_by = (
-        "Coach" if member.role == "coach" else db.scalar(select(Player.ign).where(Player.id == player_id))
-    )
+    if can(member, "manage_content"):
+        source.uploaded_by = "Coach"
+    elif can(member, "view_staff_insights"):
+        source.uploaded_by = member.display_name
+    else:
+        source.uploaded_by = db.scalar(select(Player.ign).where(Player.id == player_id))
     try:
         db.commit()
     except IntegrityError as error:

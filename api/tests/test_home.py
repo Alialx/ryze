@@ -8,7 +8,7 @@ from app import models as m
 from app.patch import CURRENT_PATCH
 from seed.seed import stable_id
 from tests.conftest import DEV_TEAM_ID
-from tests.test_permissions import JUNGLE, PLAYER, player  # noqa: F401 (fixture)
+from tests.test_permissions import JUNGLE, player  # noqa: F401 (fixture)
 from tests.test_tasks import TODAY
 
 
@@ -45,7 +45,7 @@ def test_coach_counts_snapshot_and_highlights(client: TestClient, db_session: Se
 
 
 def test_player_home_counts_only_their_items(player: TestClient) -> None:  # noqa: F811
-    body = stats(player, headers=PLAYER)
+    body = stats(player)
     assert body["counts"]["open_action_items"] == 1
     assert body["counts"]["due_today"] == 0
     assert body["snapshot"] is None
@@ -93,4 +93,4 @@ def test_players_cannot_add_events(player: TestClient) -> None:  # noqa: F811
     starts = datetime.now(UTC)
     body = {"type": "scrim", "title": "x", "starts_at": starts.isoformat(),
             "ends_at": (starts + timedelta(hours=1)).isoformat()}
-    assert player.post("/events", json=body, headers=PLAYER).status_code == 403
+    assert player.post("/events", json=body).status_code == 403

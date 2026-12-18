@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.auth import CurrentMember
 from app.db import get_db
 from app.models import Insight, Opponent, Player, Source
-from app.permissions import visible_insights
+from app.permissions import can, visible_insights
 from app.schemas import SearchInsightOut, SearchOut, SearchSourceOut
 
 router = APIRouter(tags=["search"])
@@ -50,7 +50,7 @@ def search(
             func.array_to_string(Source.tags, " ").ilike(pattern),
         ),
     )
-    if member.role != "coach":
+    if not can(member, "view_staff_insights"):
         sources_query = sources_query.where(Source.player_id == member.player_id)
     sources = db.scalars(sources_query.order_by(Source.created_at.desc()).limit(LIMIT)).all()
 

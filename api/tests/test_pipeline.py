@@ -18,7 +18,7 @@ from app.pipeline import runner, stages
 from app.pipeline.progress import broker
 from app.routers.uploads import team_upload_bytes
 from tests.conftest import DEV_TEAM_ID
-from tests.test_permissions import JUNGLE, PLAYER, player  # noqa: F401  (fixture)
+from tests.test_permissions import JUNGLE, player  # noqa: F401  (fixture)
 from tests.test_uploads import init, put_parts
 
 NOTE = b"Ori was strong in lane. Team Alpha invaded early without wards.\nWe threw barron at 31 minutes, call it earlier."
@@ -61,13 +61,12 @@ def xlsx() -> bytes:
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 
 
-def upload(client: TestClient, content: bytes, filename: str, mime: str = "", process: bool = True, headers=None):
+def upload(client: TestClient, content: bytes, filename: str, mime: str = "", process: bool = True):
     """Upload a file in full and return the response from /uploads/complete."""
     response = client.post(
         "/uploads/init",
         json={"filename": filename, "size_bytes": len(content), "mime": mime,
               "quick_hash": init.__globals__["quick_hash"](content)},
-        headers=headers,
     )
     assert response.status_code == 200, response.text
     body = response.json()
@@ -75,7 +74,6 @@ def upload(client: TestClient, content: bytes, filename: str, mime: str = "", pr
     return client.post(
         "/uploads/complete",
         json={"source_id": body["source"]["id"], "parts": parts, "process": process},
-        headers=headers,
     )
 
 
@@ -155,26 +153,29 @@ def test_store_only_keeps_the_file_and_can_be_processed_later(client: TestClient
 
 
 def test_players_store_and_process_their_own_notes(
-    player: TestClient, db_session: Session  # noqa: F811
+    client: TestClient, player: TestClient, db_session: Session  # noqa: F811
 ) -> None:
-    stored = upload(player, NOTE, "mine.md", process=False, headers=PLAYER)
+    stored = upload(player, NOTE, "mine.md", process=False)
     assert stored.status_code == 200, stored.text
     source_id = stored.json()["id"]
     assert stored.json()["status"] == "stored"
     assert insights_of(db_session, source_id) == []
 
-    processed = player.post(f"/sources/{source_id}/process", headers=PLAYER)
+    processed = player.post(f"/sources/{source_id}/process")
     assert processed.status_code == 202, processed.text
     assert source_row(db_session, source_id).status == "ready"
     cards = insights_of(db_session, source_id)
     assert cards and all(card.player_ids[0] == JUNGLE for card in cards)
     # Suggested cards stay hidden from players until a coach approves them.
-    assert player.get(f"/sources/{source_id}", headers=PLAYER).json()["insights"] == []
+    assert player.get(f"/sources/{source_id}").json()["insights"] == []
+    for card in cards:
+        card.status = "approved"
+    db_session.commit()
     assert len(player.get(f"/sources/{source_id}").json()["insights"]) == 3
-    assert player.post(f"/sources/{source_id}/process", headers=PLAYER).status_code == 409
+    assert player.post(f"/sources/{source_id}/process").status_code == 409
 
-    coach_source = upload(player, NOTE + b" Coach.", "coach.md").json()["id"]
-    assert player.post(f"/sources/{coach_source}/process", headers=PLAYER).status_code == 404
+    coach_source = upload(client, NOTE + b" Head coach.", "coach.md").json()["id"]
+    assert player.post(f"/sources/{coach_source}/process").status_code == 404
 
 
 def test_a_damaged_file_fails_clearly_and_leaves_no_temp_files(

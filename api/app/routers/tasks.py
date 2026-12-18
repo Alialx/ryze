@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.auth import CurrentMember, Member
 from app.db import get_db
 from app.models import ActionItem, Event, Opponent, Player, Source
-from app.permissions import CoachMember, visible_action_items
+from app.permissions import ManageContentMember, can, visible_action_items
 from app.routers.events import check_team_rows, event_title
 from app.schemas import PlayerOut, TaskIn, TaskListOut, TaskOut, TaskPatchIn, TaskRelatedOut, TaskStatus
 
@@ -37,7 +37,7 @@ def is_overdue(item: ActionItem, today: date) -> bool:
 def task_scope(member: Member) -> Select:
     """Tasks this member may see, without dismissed ones or (for players) unapproved suggestions."""
     statement = visible_action_items(select(ActionItem), member).where(ActionItem.status != "dismissed")
-    if member.role != "coach":
+    if not can(member, "view_all_tasks"):
         statement = statement.where(ActionItem.status != "suggested")
     return statement
 
@@ -103,7 +103,7 @@ def list_tasks(
 ) -> TaskListOut:
     today = today or today_utc()
     statement = task_scope(member)
-    if view == "mine" and member.role == "coach":
+    if view == "mine" and can(member, "view_all_tasks"):
         statement = statement.where(ActionItem.created_by == member.user_id)
     elif view == "ai":
         statement = statement.where(ActionItem.status == "suggested")
@@ -133,7 +133,7 @@ def list_tasks(
 
 
 @router.post("", response_model=TaskOut, status_code=201)
-def add_task(body: TaskIn, member: CoachMember, db: Session = Depends(get_db)) -> TaskOut:
+def add_task(body: TaskIn, member: ManageContentMember, db: Session = Depends(get_db)) -> TaskOut:
     check_team_rows(db, member.team_id, Player, {body.player_id} - {None}, "Player")
     check_team_rows(db, member.team_id, Event, {body.event_id} - {None}, "Event")
     check_team_rows(db, member.team_id, Opponent, {body.opponent_id} - {None}, "Opponent")
@@ -170,8 +170,12 @@ def update_task(
         raise HTTPException(404, "Task not found")
     changes = body.model_dump(exclude_unset=True)
 
-    if member.role != "coach":
-        if set(changes) - {"status"} or changes.get("status") not in PLAYER_STATUSES:
+    if not can(member, "manage_content"):
+        if (
+            can(member, "view_all_tasks")
+            or set(changes) - {"status"}
+            or changes.get("status") not in PLAYER_STATUSES
+        ):
             raise HTTPException(403, "Players can only mark their own tasks as done or in progress")
     if "player_id" in changes:
         check_team_rows(db, member.team_id, Player, {changes["player_id"]} - {None}, "Player")

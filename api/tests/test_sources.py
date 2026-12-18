@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app import models as m
 from app.pipeline.progress import ProgressBroker
 from seed.seed import stable_id
-from tests.test_permissions import PLAYER, player  # noqa: F401  (fixture)
+from tests.test_permissions import player  # noqa: F401  (fixture)
 from tests.test_pipeline import NOTE, upload
 
 
@@ -35,13 +35,13 @@ def test_a_source_comes_with_its_transcript_and_insights(client: TestClient) -> 
     assert seeded["kind"] == "vod" and seeded["insights"]
 
 
-def test_players_reach_only_their_own_files(player: TestClient) -> None:  # noqa: F811
-    coach_file = upload(player, NOTE, "coach.md").json()["id"]
-    mine = upload(player, NOTE + b" Mine.", "mine.md", headers=PLAYER).json()["id"]
-    listed = [s["id"] for s in player.get("/sources", headers=PLAYER).json()]
+def test_players_reach_only_their_own_files(client: TestClient, player: TestClient) -> None:  # noqa: F811
+    coach_file = upload(client, NOTE, "coach.md").json()["id"]
+    mine = upload(player, NOTE + b" Mine.", "mine.md").json()["id"]
+    listed = [s["id"] for s in player.get("/sources").json()]
     assert listed == [mine]
-    assert player.get(f"/sources/{coach_file}", headers=PLAYER).status_code == 404
-    assert player.get(f"/sources/{coach_file}/progress", headers=PLAYER).status_code == 404
+    assert player.get(f"/sources/{coach_file}").status_code == 404
+    assert player.get(f"/sources/{coach_file}/progress").status_code == 404
 
 
 def test_another_teams_source_is_not_found(client: TestClient, db_session: Session) -> None:
