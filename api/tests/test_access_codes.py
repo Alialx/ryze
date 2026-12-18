@@ -15,18 +15,6 @@ from seed.seed import seed, stable_id
 from tests.conftest import DEV_TEAM_ID
 
 TOMORROW = date.today() + timedelta(days=1)
-TEAM_TABLES = (
-    m.Player,
-    m.Opponent,
-    m.Event,
-    m.Source,
-    m.Transcript,
-    m.Insight,
-    m.ActionItem,
-    m.VodMarker,
-    m.VodDrawing,
-    m.GlossaryTerm,
-)
 
 
 def as_user(db: Session, user_id: uuid.UUID | None, role: str = "authenticated") -> None:
@@ -84,90 +72,94 @@ def test_codes_are_hashed_and_numbered(db: Session) -> None:
         row = code_row(db, code.label)
         assert code.code not in row.code_hash and row.code_hash.startswith("$2")
         assert (row.uses, row.max_uses, row.team_id) == (0, 5, None)
+        assert row.claimed_by is None and row.claimed_at is None
         # The last day is included.
         assert row.expires_at == datetime.combine(
             TOMORROW + timedelta(days=1), datetime.min.time(), UTC
         )
 
 
-def test_first_use_clones_the_template(db: Session) -> None:
+def test_first_use_claims_the_code_without_creating_a_team(db: Session) -> None:
     user_id = uuid.uuid4()
     [(label, code)] = create_codes(db)
+    team_count = db.scalar(select(func.count()).select_from(m.Team))
     result = redeem(db, user_id, f" {code.lower()} ")
-    assert result["roles"] == ["coach", "player"]
-    team_id = uuid.UUID(result["team_id"])
-    assert team_id != DEV_TEAM_ID
-    team = db.get(m.Team, team_id)
-    assert team is not None and team.is_template is False
-    assert code_row(db, label).team_id == team_id
-    assert code_row(db, label).uses == 1
-
-    def rows(model, team):
-        return db.scalars(select(model).where(model.team_id == team)).all()
-
-    ids = {}
-    for model in TEAM_TABLES:
-        originals, copies = rows(model, DEV_TEAM_ID), rows(model, team_id)
-        assert len(copies) == len(originals) > 0, model.__tablename__
-        ids[model] = {row.id for row in copies}
-        assert ids[model].isdisjoint(row.id for row in originals)
-
-    # Every reference points inside the new team.
-    for insight in rows(m.Insight, team_id):
-        assert insight.source_id in ids[m.Source]
-        assert insight.opponent_id is None or insight.opponent_id in ids[m.Opponent]
-        assert set(insight.player_ids) <= ids[m.Player]
-    assert any(i.player_ids for i in rows(m.Insight, team_id))
-    assert all(e.opponent_id is None or e.opponent_id in ids[m.Opponent] for e in rows(m.Event, team_id))
-    for item in rows(m.ActionItem, team_id):
-        assert item.insight_id in ids[m.Insight] and item.player_id in ids[m.Player]
-    for marker in rows(m.VodMarker, team_id):
-        assert marker.source_id in ids[m.Source]
-        assert marker.insight_id is None or marker.insight_id in ids[m.Insight]
-    assert all(d.source_id in ids[m.Source] for d in rows(m.VodDrawing, team_id))
-    assert all(t.source_id in ids[m.Source] for t in rows(m.Transcript, team_id))
-
-    # Media is shared, not copied.
-    assert {s.object_key for s in rows(m.Source, team_id)} == {
-        s.object_key for s in rows(m.Source, DEV_TEAM_ID)
-    }
-
-    members = {x.role: x for x in rows(m.Membership, team_id)}
-    assert members["coach"].player_id is None
-    jungle = db.get(m.Player, members["player"].player_id)
-    assert jungle is not None and (jungle.ign, jungle.team_id) == ("Player Jungle", team_id)
+    assert result == {"status": "create"}
+    row = code_row(db, label)
+    assert row.team_id is None
+    assert row.claimed_by == user_id and row.claimed_at is not None
+    assert row.uses == 0
+    assert db.scalar(select(func.count()).select_from(m.Team)) == team_count
+    assert db.scalar(select(m.TeamMember).where(m.TeamMember.user_id == user_id)) is None
 
 
-def test_second_user_joins_the_same_team(db: Session) -> None:
+def test_an_active_claim_blocks_another_user(db: Session) -> None:
     [(label, code)] = create_codes(db)
-    first, second = redeem(db, uuid.uuid4(), code), redeem(db, uuid.uuid4(), code)
-    assert first["team_id"] == second["team_id"]
-    assert code_row(db, label).uses == 2
+    first_user, second_user = uuid.uuid4(), uuid.uuid4()
+    assert redeem(db, first_user, code) == {"status": "create"}
+    assert redeem(db, second_user, code)["error"] == "code_claimed"
+    assert code_row(db, label).claimed_by == first_user
 
 
 def test_entering_the_same_code_again_is_free(db: Session) -> None:
     user_id = uuid.uuid4()
     [(label, code)] = create_codes(db, uses=1)
     assert redeem(db, user_id, code) == redeem(db, user_id, code)
-    assert code_row(db, label).uses == 1
-    # The only use is taken, so nobody else can join.
-    assert redeem(db, uuid.uuid4(), code)["error"] == "invalid_code"
+    assert code_row(db, label).uses == 0
+    assert code_row(db, label).claimed_by == user_id
+    assert redeem(db, uuid.uuid4(), code)["error"] == "code_claimed"
 
 
-def test_another_code_moves_the_user(db: Session) -> None:
+def test_member_cannot_claim_a_second_team(db: Session) -> None:
     user_id = uuid.uuid4()
-    codes = create_codes(db, 2)
-    redeem(db, user_id, codes[0].code)
-    second = redeem(db, user_id, codes[1].code)
-    teams = db.scalars(select(m.Membership.team_id).where(m.Membership.user_id == user_id)).all()
-    assert {str(t) for t in teams} == {second["team_id"]}
+    [(_, code)] = create_codes(db)
+    db.add(
+        m.TeamMember(
+            id=uuid.uuid4(),
+            user_id=user_id,
+            team_id=DEV_TEAM_ID,
+            role="head_coach",
+            display_name="Head coach",
+        )
+    )
+    db.flush()
+    assert redeem(db, user_id, code) == {"status": "member", "team_id": str(DEV_TEAM_ID)}
 
 
-def test_dev_code_joins_the_existing_team(db: Session) -> None:
+def test_dev_code_is_taken_for_nonmembers(db: Session) -> None:
     before = db.scalar(select(func.count()).select_from(m.Team))
     [(_, code)] = create_codes(db, dev=True)
-    assert redeem(db, uuid.uuid4(), code)["team_id"] == str(DEV_TEAM_ID)
+    assert redeem(db, uuid.uuid4(), code) == {"status": "taken", "team_id": str(DEV_TEAM_ID)}
     assert db.scalar(select(func.count()).select_from(m.Team)) == before
+
+
+def test_member_of_an_existing_code_team_returns_member(db: Session) -> None:
+    user_id = uuid.uuid4()
+    [(label, code)] = create_codes(db)
+    code_row(db, label).team_id = DEV_TEAM_ID
+    db.add(
+        m.TeamMember(
+            id=uuid.uuid4(),
+            user_id=user_id,
+            team_id=DEV_TEAM_ID,
+            role="head_coach",
+            display_name="Head coach",
+        )
+    )
+    db.flush()
+    assert redeem(db, user_id, code) == {"status": "member", "team_id": str(DEV_TEAM_ID)}
+
+
+def test_expired_claim_can_be_taken_over(db: Session) -> None:
+    user_id = uuid.uuid4()
+    [(label, code)] = create_codes(db)
+    assert redeem(db, user_id, code) == {"status": "create"}
+    row = code_row(db, label)
+    row.claimed_at = datetime.now(UTC) - timedelta(minutes=31)
+    db.flush()
+    next_user = uuid.uuid4()
+    assert redeem(db, next_user, code) == {"status": "create"}
+    assert code_row(db, label).claimed_by == next_user
 
 
 def test_wrong_expired_and_revoked_codes_look_the_same(db: Session) -> None:
@@ -182,24 +174,26 @@ def test_wrong_expired_and_revoked_codes_look_the_same(db: Session) -> None:
 
 def test_five_failures_lock_the_user_for_ten_minutes(db: Session) -> None:
     user_id = uuid.uuid4()
-    [(_, code)] = create_codes(db)
+    [(_, code), (_, other_code)] = create_codes(db, 2)
     for _ in range(5):
         assert redeem(db, user_id, "WRONG")["error"] == "invalid_code"
     assert redeem(db, user_id, code)["error"] == "too_many_attempts"
     # Other users are not affected, and the lock ends after 10 minutes.
-    assert "team_id" in redeem(db, uuid.uuid4(), code)
+    assert redeem(db, uuid.uuid4(), other_code) == {"status": "create"}
     db.execute(
         text("UPDATE redeem_attempts SET created_at = now() - interval '11 minutes' WHERE user_id = :id"),
         {"id": user_id},
     )
-    assert "team_id" in redeem(db, user_id, code)
+    assert redeem(db, user_id, code) == {"status": "create"}
 
 
-def test_without_a_template_the_code_is_not_used_up(db: Session) -> None:
+def test_claim_does_not_create_a_team_or_require_a_template(db: Session) -> None:
     db.execute(text("UPDATE teams SET is_template = false"))
     [(label, code)] = create_codes(db)
-    assert redeem(db, uuid.uuid4(), code)["error"] == "not_ready"
+    user_id = uuid.uuid4()
+    assert redeem(db, user_id, code) == {"status": "create"}
     assert code_row(db, label).uses == 0
+    assert code_row(db, label).claimed_by == user_id
 
 
 def test_signing_in_is_required(db: Session) -> None:
@@ -237,5 +231,5 @@ def test_browser_roles_see_no_rows(db: Session, role: str) -> None:
     assert db.scalar(text("SELECT count(*) FROM pg_policies WHERE schemaname = 'public'")) == 0
 
     as_user(db, uuid.uuid4(), role)
-    for table in ("teams", "insights", "access_codes", "memberships"):
+    for table in ("teams", "insights", "access_codes", "team_members", "team_invites"):
         assert db.scalar(text(f"SELECT count(*) FROM {table}")) == 0
