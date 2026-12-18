@@ -1,9 +1,9 @@
 import Image from "next/image";
 
-/** The Ryze logo fades in, then one sweep of light crosses it. Styles are in globals.css. */
+/** The Ryze logo fades and scales in. Styles are in globals.css. */
 export function LogoReveal() {
   return (
-    <div className="logo-reveal relative overflow-hidden">
+    <div className="logo-reveal">
       <Image
         src="/brand/ryze-horizontal.svg"
         alt="Ryze"

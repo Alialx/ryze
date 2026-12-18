@@ -1,8 +1,11 @@
 [
-  { "insight": "debrief_jungle_path", "player": "jungle", "text": "Practise the bot side start in the next scrim block", "due_in_days": 1, "done": false },
-  { "insight": "vod_invade_wards", "player": "support", "text": "Ward red side jungle entrance after every level 3 invade", "due_in_days": 1, "done": false },
-  { "insight": "debrief_bot_wave", "player": "bot", "text": "Crash the wave 40 seconds before each drake timer", "due_in_days": 2, "done": false },
-  { "insight": "debrief_comms", "player": "support", "text": "Make the engage call in fights, with one clear word", "due_in_days": 3, "done": false },
-  { "insight": "vod_mid_roam", "player": "mid", "text": "Look for one more shove-and-roam top before 10 minutes", "due_in_days": 3, "done": true },
-  { "insight": "stats_vision", "player": "jungle", "text": "Buy a control ward on every back after 10 minutes", "due_in_days": 2, "done": false }
+  { "insight": "debrief_jungle_path", "player": "jungle", "text": "Practise the bot side start in the next scrim block", "due_in_days": 0, "status": "in_progress", "priority": "high", "kind": "review", "event": "scrim_bravo" },
+  { "insight": "vod_invade_wards", "player": "support", "text": "Ward red side jungle entrance after every level 3 invade", "due_in_days": 1, "status": "scheduled", "priority": "medium", "kind": "review", "related_source": "vod_alpha" },
+  { "insight": "debrief_bot_wave", "player": "bot", "text": "Crash the wave 40 seconds before each drake timer", "due_in_days": -1, "status": "scheduled", "priority": "high", "kind": "note", "opponent": "alpha" },
+  { "insight": "debrief_comms", "player": "support", "text": "Make the engage call in fights, with one clear word", "due_in_days": 3, "status": "scheduled", "priority": "medium", "kind": "meeting", "event": "weekly_sync" },
+  { "insight": "vod_mid_roam", "player": "mid", "text": "Look for one more shove-and-roam top before 10 minutes", "due_in_days": -1, "status": "completed", "priority": "low", "kind": "review", "related_source": "vod_alpha" },
+  { "insight": "stats_vision", "player": "jungle", "text": "Buy a control ward on every back after 10 minutes", "due_in_days": 0, "status": "scheduled", "priority": "medium", "kind": "note", "related_source": "stats_alpha" },
+  { "insight": "debrief_jungle_path", "player": "jungle", "text": "Send Player Jungle his scrim takeaways", "due_in_days": 0, "source": "ai", "status": "suggested", "priority": "medium", "kind": "message", "event": "scrim_alpha" },
+  { "insight": "notebook_top_matchup", "player": "top", "text": "Schedule a 1:1 with Player Top about laning", "due_in_days": 2, "source": "ai", "status": "suggested", "priority": "high", "kind": "call", "opponent": "alpha" },
+  { "insight": "vod_drake_fight", "player": "bot", "text": "Clip the second drake fight for the bot lane review", "due_in_days": 1, "source": "ai", "status": "suggested", "priority": "low", "kind": "review", "related_source": "vod_alpha" }
 ]

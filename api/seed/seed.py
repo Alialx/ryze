@@ -108,6 +108,9 @@ def validate(data: SeedData) -> list[str]:
             problems.append(f"event {e['key']}: bad type {e['type']}")
         if e["opponent"] is not None and e["opponent"] not in opponents:
             problems.append(f"event {e['key']}: unknown opponent {e['opponent']}")
+        for p in e.get("participants", []):
+            if p not in players:
+                problems.append(f"event {e['key']}: unknown participant {p}")
     for s in data.sources:
         if s["kind"] not in m.SOURCE_KINDS:
             problems.append(f"source {s['key']}: bad kind {s['kind']}")
@@ -136,11 +139,24 @@ def validate(data: SeedData) -> list[str]:
             problems.append(f"insight {key}: bad status {i['status']}")
         if i.get("visibility", "team") not in m.VISIBILITIES:
             problems.append(f"insight {key}: bad visibility {i['visibility']}")
+    events = {e["key"] for e in data.events["events"]}
     for a in data.action_items:
-        if a["insight"] not in insights:
-            problems.append(f"action item '{a['text']}': unknown insight {a['insight']}")
-        if a["player"] not in players:
-            problems.append(f"action item '{a['text']}': unknown player {a['player']}")
+        label = f"action item '{a['text']}'"
+        if a.get("insight") is not None and a["insight"] not in insights:
+            problems.append(f"{label}: unknown insight {a['insight']}")
+        if a.get("player") is not None and a["player"] not in players:
+            problems.append(f"{label}: unknown player {a['player']}")
+        for field, values in (
+            ("status", m.TASK_STATUSES),
+            ("source", m.TASK_SOURCES),
+            ("priority", m.TASK_PRIORITIES),
+            ("kind", m.TASK_KINDS),
+        ):
+            if field in a and a[field] not in values:
+                problems.append(f"{label}: bad {field} {a[field]}")
+        for field, known in (("event", events), ("opponent", opponents), ("related_source", sources)):
+            if a.get(field) is not None and a[field] not in known:
+                problems.append(f"{label}: unknown {field} {a[field]}")
     for v in data.vod_markers:
         if v["source"] not in sources:
             problems.append(f"marker at {v['seconds']}: unknown source {v['source']}")
@@ -194,6 +210,9 @@ def build_rows(data: SeedData, now: datetime | None = None) -> list[Any]:
                 opponent_id=opponent_id[e["opponent"]] if e["opponent"] else None,
                 starts_at=starts_at,
                 ends_at=starts_at + timedelta(minutes=e["duration_minutes"]),
+                title=e.get("title"),
+                meeting_url=e.get("meeting_url"),
+                participant_player_ids=[player_id[p] for p in e.get("participants", [])],
             )
         )
 
@@ -236,15 +255,26 @@ def build_rows(data: SeedData, now: datetime | None = None) -> list[Any]:
         for i in data.insights
     ]
 
+    def ref(ids: dict, key: str | None) -> uuid.UUID | None:
+        return ids[key] if key is not None else None
+
+    event_id = {e["key"]: row_id("event", e["key"]) for e in data.events["events"]}
     rows += [
         m.ActionItem(
             team_id=team_id,
-            id=row_id("action_item", f"{a['insight']}:{n}"),
-            insight_id=insight_id[a["insight"]],
-            player_id=player_id[a["player"]],
+            id=row_id("action_item", f"{a.get('insight')}:{n}"),
+            insight_id=ref(insight_id, a.get("insight")),
+            player_id=ref(player_id, a.get("player")),
             text=a["text"],
-            due_date=today + timedelta(days=a["due_in_days"]),
-            done=a["done"],
+            due_date=today + timedelta(days=a["due_in_days"]) if a.get("due_in_days") is not None else None,
+            source=a.get("source", "coach"),
+            status=a.get("status", "scheduled"),
+            priority=a.get("priority", "medium"),
+            kind=a.get("kind", "note"),
+            event_id=ref(event_id, a.get("event")),
+            opponent_id=ref(opponent_id, a.get("opponent")),
+            source_id=ref(source_id, a.get("related_source")),
+            **({"created_at": now - timedelta(hours=a["hours_ago"])} if "hours_ago" in a else {}),
         )
         for n, a in enumerate(data.action_items)
     ]

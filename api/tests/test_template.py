@@ -26,7 +26,7 @@ def test_template_data_is_valid_and_fictional() -> None:
     assert all(s["object_key"].startswith("template/") for s in data.sources)
     assert len(data.insights) == 15
     assert sum(i.get("visibility") == "staff_only" for i in data.insights) == 2
-    assert len(data.action_items) == 6
+    assert len(data.action_items) == 9
     assert len(data.vod_drawings) == 1
     scrims = [e for e in data.events["events"] if e["type"] == "scrim" and e["day_offset"] == -1]
     assert [e["opponent"] for e in scrims] == ["alpha"]
@@ -98,6 +98,18 @@ def test_copies_move_dates_forward_and_share_media(db_session: Session, tmp_path
     assert sorted(i.due_date for i in items) == sorted(
         i.due_date + timedelta(days=3) for i in template_items
     )
+    # The Home columns survive the copy, with ids remapped into the new team
+    copied_players = {p.id for p in db_session.scalars(select(m.Player).where(m.Player.team_id == new_team))}
+    sync = db_session.scalar(select(m.Event).where(m.Event.team_id == new_team, m.Event.type == "weekly_sync"))
+    assert sync.title == "Weekly sync" and sync.meeting_url
+    assert len(sync.participant_player_ids) == 5 and set(sync.participant_player_ids) <= copied_players
+    assert sorted((i.status, i.source, i.priority, i.kind) for i in items) == sorted(
+        (i.status, i.source, i.priority, i.kind) for i in template_items
+    )
+    copied_sources = {s.id for s in sources}
+    assert all(i.event_id is None or i.event_id in copied_events for i in items)
+    assert all(i.source_id is None or i.source_id in copied_sources for i in items)
+    assert any(i.source_id for i in items) and any(i.event_id for i in items)
     assert db_session.scalar(
         select(m.VodDrawing.id).where(m.VodDrawing.team_id == new_team)
     ) is not None

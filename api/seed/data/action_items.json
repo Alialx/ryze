@@ -1,10 +1,12 @@
 [
-  { "insight": "debrief_jungle_path", "player": "jungle", "text": "Practise bot-side starts in the next 3 scrims", "due_in_days": 3, "done": false },
-  { "insight": "debrief_mid_shove", "player": "mid", "text": "Shove the wave 45 seconds before every drake timer", "due_in_days": 2, "done": false },
-  { "insight": "debrief_support_calls", "player": "support", "text": "Agree the repeat-once call rule with the team", "due_in_days": 1, "done": false },
-  { "insight": "debrief_top_trades", "player": "top", "text": "Review two lane trades from G2 with the coach", "due_in_days": 4, "done": false },
-  { "insight": "debrief_bot_positioning", "player": "bot", "text": "Watch 3 late fights and note positioning", "due_in_days": 5, "done": false },
-  { "insight": "vod_bot_dive", "player": "bot", "text": "Ward before pushing past river after 8 minutes", "due_in_days": 2, "done": true },
-  { "insight": "sheet_mid_pool", "player": "mid", "text": "Play 10 solo queue games on one control mage", "due_in_days": 6, "done": false },
-  { "insight": "note_bravo_deep_wards", "player": "support", "text": "Plan a 9:30 sweep route for the Team Bravo scrim", "due_in_days": 3, "done": true }
+  { "insight": "debrief_jungle_path", "player": "jungle", "text": "Practise bot-side starts in the next 3 scrims", "due_in_days": 3, "status": "in_progress", "priority": "high", "kind": "review", "event": "scrim_bravo" },
+  { "insight": "debrief_mid_shove", "player": "mid", "text": "Shove the wave 45 seconds before every drake timer", "due_in_days": 0, "status": "scheduled", "priority": "medium", "kind": "note", "opponent": "alpha" },
+  { "insight": "debrief_support_calls", "player": "support", "text": "Agree the repeat-once call rule with the team", "due_in_days": 1, "status": "scheduled", "priority": "medium", "kind": "meeting", "event": "weekly_sync" },
+  { "insight": "debrief_top_trades", "player": "top", "text": "Review two lane trades from G2 with the coach", "due_in_days": -1, "status": "scheduled", "priority": "high", "kind": "review", "related_source": "vod_alpha_g2" },
+  { "insight": "debrief_bot_positioning", "player": "bot", "text": "Watch 3 late fights and note positioning", "due_in_days": 5, "status": "scheduled", "priority": "low", "kind": "review", "related_source": "vod_alpha_g2" },
+  { "insight": "vod_bot_dive", "player": "bot", "text": "Ward before pushing past river after 8 minutes", "due_in_days": 2, "status": "completed", "priority": "medium", "kind": "note", "related_source": "vod_alpha_g2" },
+  { "insight": "sheet_mid_pool", "player": "mid", "text": "Play 10 solo queue games on one control mage", "due_in_days": 6, "status": "scheduled", "priority": "low", "kind": "note", "related_source": "sheet_draft" },
+  { "insight": "note_bravo_deep_wards", "player": "support", "text": "Plan a 9:30 sweep route for the Team Bravo scrim", "due_in_days": 3, "status": "completed", "priority": "medium", "kind": "note", "opponent": "bravo" },
+  { "insight": "debrief_jungle_path", "player": "jungle", "text": "Send Player Jungle his scrim takeaways", "due_in_days": 0, "source": "ai", "status": "suggested", "priority": "medium", "kind": "message", "event": "scrim_alpha" },
+  { "insight": "debrief_top_trades", "player": "top", "text": "Schedule a 1:1 with Player Top about laning", "due_in_days": 2, "source": "ai", "status": "suggested", "priority": "high", "kind": "call", "opponent": "alpha" }
 ]

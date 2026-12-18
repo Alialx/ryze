@@ -1,58 +1,31 @@
-import { CalendarDays, ListChecks, Sparkles } from "lucide-react";
+import { SnapshotForRole } from "@/components/home/DashboardSnapshot";
+import { GetStarted } from "@/components/home/GetStarted";
+import { HomeGreeting } from "@/components/home/HomeGreeting";
+import { AskRyzeCard, HighlightsCard, ScheduleCard } from "@/components/home/RightColumn";
+import { TasksTable } from "@/components/home/TasksTable";
+import { UpNextCard } from "@/components/home/UpNextCard";
 
-import { HomeGreeting } from "@/components/HomeGreeting";
-import { Card, PageHeader, Placeholder } from "@/components/Placeholder";
-import { Button } from "@/components/ui/button";
-
-const STATS = ["VOD hours processed", "Insights captured", "Open action items"];
-
-// The layout only. Real numbers, events and action items come in Step 5.
+/**
+ * Home: a main column (about 2/3) and a right column (about 1/3), 24px apart.
+ * Below 1024px the right column stacks under the main one.
+ */
 export default function HomePage() {
   return (
-    <>
-      <PageHeader title={<HomeGreeting />} description="Here's your team's day at a glance" />
-      <div className="flex flex-col gap-4 lg:gap-6">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-6 xl:grid-cols-4">
-          <Card className="flex flex-col justify-between gap-8">
-            <div>
-              <h2 className="flex items-center gap-2 text-lg">
-                <span className="size-2 rounded-full bg-purple" aria-hidden />
-                Up next
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">Your next event appears here</p>
-            </div>
-            <div className="flex gap-2">
-              <Button size="lg" className="px-4" disabled>
-                Prep brief
-              </Button>
-              <Button size="lg" variant="outline" className="px-4" disabled>
-                Drop files
-              </Button>
-            </div>
-          </Card>
-          {STATS.map((label) => (
-            <Card key={label} className="flex flex-col justify-between gap-8">
-              <h2 className="font-sans text-sm font-normal tracking-normal text-muted-foreground">{label}</h2>
-              <p className="font-heading text-5xl text-muted-foreground">
-                <span aria-hidden>–</span>
-                <span className="sr-only">No data yet</span>
-              </p>
-            </Card>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:gap-6 xl:grid-cols-3">
-          <Card title="Today's schedule">
-            <Placeholder icon={CalendarDays} label="Schedule" description="Today's scrims, reviews and 1:1s appear here" />
-          </Card>
-          <Card title="Last debrief">
-            <Placeholder icon={Sparkles} label="Highlights" description="Key insights from the latest debrief appear here" />
-          </Card>
-          <Card title="Action items">
-            <Placeholder icon={ListChecks} label="To-dos" description="Each player's action items appear here" />
-          </Card>
-        </div>
+    <div className="grid grid-cols-1 gap-6 pt-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="flex min-w-0 flex-col gap-6">
+        <HomeGreeting />
+        <UpNextCard />
+        <GetStarted />
+        <SnapshotForRole />
+        <TasksTable />
       </div>
-    </>
+      <aside aria-label="Highlights, schedule and Ask Ryze" className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-24 lg:min-h-[calc(100vh-6rem)] lg:self-start">
+        <HighlightsCard />
+        <ScheduleCard />
+        <div className="z-10 lg:sticky lg:bottom-6 lg:mt-auto">
+          <AskRyzeCard />
+        </div>
+      </aside>
+    </div>
   );
 }

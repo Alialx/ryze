@@ -1,7 +1,7 @@
 """Keyword search behind the Ask Ryze pill: players, opponents, files and insights."""
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.auth import CurrentMember
@@ -42,7 +42,13 @@ def search(
 
     # Players find only the files tagged to them, as with uploads.
     sources_query = select(Source).where(
-        Source.team_id == team, Source.status != "failed", Source.filename.ilike(pattern)
+        Source.team_id == team,
+        Source.status != "failed",
+        or_(
+            Source.filename.ilike(pattern),
+            Source.title.ilike(pattern),
+            func.array_to_string(Source.tags, " ").ilike(pattern),
+        ),
     )
     if member.role != "coach":
         sources_query = sources_query.where(Source.player_id == member.player_id)

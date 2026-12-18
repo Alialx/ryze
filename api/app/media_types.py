@@ -10,6 +10,8 @@ FILE_TYPES: dict[str, tuple[str, str]] = {
     "mp3": ("audio", "audio/mpeg"),
     "m4a": ("audio", "audio/mp4"),
     "wav": ("audio", "audio/wav"),
+    # Audio-only WebM, which browsers record in-room (Record now, Voice note)
+    "weba": ("audio", "audio/webm"),
     "pdf": ("pdf", "application/pdf"),
     "png": ("image", "image/png"),
     "jpg": ("image", "image/jpeg"),

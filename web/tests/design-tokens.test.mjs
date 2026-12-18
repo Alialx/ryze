@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { readdirSync } from "node:fs";
+
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const tokens = read("../lib/tokens.css");
 const theme = read("../app/globals.css");
-const home = read("../app/app/page.tsx");
 const card = read("../components/Placeholder.tsx");
 const brief = read("../../docs/BRIEF.md");
 const controls = [
@@ -17,7 +18,7 @@ const controls = [
 ].map(read).join("\n");
 
 function colorValue(name) {
-  const match = tokens.match(new RegExp(`^\\s*${name}:\\s*(#[0-9a-f]{6});?$`, "im"));
+  const match = tokens.match(new RegExp(`^\\s*${name}:\\s*(#[0-9a-f]{6});?\\s*(?:/\\*.*\\*/)?$`, "im"));
   assert.ok(match, `Expected ${name} to have a hex color value`);
   return match[1];
 }
@@ -37,7 +38,11 @@ function contrast(foreground, background) {
 
 test("the design tokens match the approved palette", () => {
   const expected = {
-    "--bg": "#faf9fe",
+    "--bg": "#f8f9fd",
+    "--brain-light": "#dadffc",
+    "--blue": "#77acf8",
+    "--blue-soft": "#9bcaf8",
+    "--blue-tint": "#c3ddf8",
     "--primary": "#111111",
     "--purple": "#5a55ed",
     "--purple-strong": "#3e3085",
@@ -87,14 +92,57 @@ test("accessible foreground and focus pairings meet their contrast thresholds", 
   assert.ok(contrast(soft, page) < 3, "purple-soft must not be the only light active indicator");
 });
 
-test("the theme has no lime, gradient or blue, and Up next is a white card", () => {
-  const source = `${tokens}\n${theme}\n${home}\n${brief}`;
+/** Every source file of the web app, for checks that apply everywhere. */
+function webSources(dir = new URL("../", import.meta.url)) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    if (["node_modules", ".next", "public", "tests"].includes(entry.name)) return [];
+    const url = new URL(entry.name + (entry.isDirectory() ? "/" : ""), dir);
+    if (entry.isDirectory()) return webSources(url);
+    return /\.(tsx?|css)$/.test(entry.name) ? [{ name: url.pathname, text: readFileSync(url, "utf8") }] : [];
+  });
+}
 
-  assert.doesNotMatch(source, /#d4f04a|lime|ai-gradient|AI gradient/i);
-  assert.doesNotMatch(theme, /--color-live|--color-live-foreground|@utility bg-ai-gradient/);
-  assert.doesNotMatch(source, /--(?:color-)?blue|bg-blue/);
-  assert.match(home, /<Card className="[^"]*">\s*<div>\s*<h2[^>]*>\s*<span[^>]*>\s*Up next/);
+test("solid fills only: no gradients or lime anywhere in the app", () => {
+  const files = webSources();
+  assert.ok(files.length > 40, "the scan should see the whole app");
+  for (const { name, text } of files) {
+    assert.doesNotMatch(text, /gradient\(|bg-gradient|bg-linear|bg-radial|bg-conic|from-\[|ai-gradient/i, name);
+  }
+  assert.doesNotMatch(`${tokens}\n${theme}\n${brief}`, /#d4f04a|lime|AI gradient/i);
   assert.match(card, /bg-card[^"]*text-card-foreground/);
+});
+
+test("Home colour pairings meet WCAG AA, and icons 3:1", () => {
+  const c = (name) => colorValue(name);
+  const white = "#ffffff";
+  // Text pairings: [foreground, background]
+  const text = [
+    [white, c("--purple-strong")], // Up next card
+    [c("--purple"), c("--bg")], // greeting subtitle
+    [c("--purple-strong"), white], // white buttons and question chips
+    [c("--purple-strong"), c("--brain-light")], // Suggested, change badges, date chip, Ask Ryze card
+    [c("--purple-strong"), c("--blue-tint")], // Scheduled, Medium
+    [c("--purple-strong"), c("--blue-soft")], // In progress
+    [c("--success-text"), c("--success-tint")], // Completed
+    [c("--danger-text"), c("--danger-tint")], // Overdue, High, negative change
+    [c("--low-text"), c("--bg")], // Low
+  ];
+  for (const [foreground, background] of text) {
+    assert.ok(contrast(foreground, background) >= 4.5, `${foreground} on ${background}`);
+  }
+  // Icon pairings: tiles and icons
+  const icons = [
+    [white, c("--purple")],
+    [white, c("--purple-strong")],
+    [c("--purple-strong"), c("--blue-tint")],
+    [c("--purple"), c("--brain-light")],
+    [c("--purple-strong"), c("--blue")], // call and meeting tiles
+    [c("--purple-strong"), c("--purple-soft")], // note tiles
+    [c("--purple"), white], // check circles in Highlights
+  ];
+  for (const [foreground, background] of icons) {
+    assert.ok(contrast(foreground, background) >= 3, `icon ${foreground} on ${background}`);
+  }
 });
 
 test("shared controls use solid focus and invalid-state colors", () => {

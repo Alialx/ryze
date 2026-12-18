@@ -25,15 +25,31 @@ def quick_hash(content: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def init(client: TestClient, content: bytes, filename: str = "scrim.mp4", mime: str = "video/mp4"):
+def init(
+    client: TestClient,
+    content: bytes,
+    filename: str = "scrim.mp4",
+    mime: str = "video/mp4",
+    *,
+    title: str | None = None,
+    description: str | None = None,
+    tags: list[str] | None = None,
+):
+    body = {
+        "filename": filename,
+        "size_bytes": len(content),
+        "mime": mime,
+        "quick_hash": quick_hash(content),
+    }
+    if title is not None:
+        body["title"] = title
+    if description is not None:
+        body["description"] = description
+    if tags is not None:
+        body["tags"] = tags
     return client.post(
         "/uploads/init",
-        json={
-            "filename": filename,
-            "size_bytes": len(content),
-            "mime": mime,
-            "quick_hash": quick_hash(content),
-        },
+        json=body,
     )
 
 
@@ -47,9 +63,10 @@ def put_parts(client: TestClient, upload: dict, content: bytes) -> list[dict]:
     return parts
 
 
-def complete(client: TestClient, upload: dict, parts: list[dict]):
+def complete(client: TestClient, upload: dict, parts: list[dict], process: bool = True):
     return client.post(
-        "/uploads/complete", json={"source_id": upload["source"]["id"], "parts": parts}
+        "/uploads/complete",
+        json={"source_id": upload["source"]["id"], "parts": parts, "process": process},
     )
 
 
@@ -101,6 +118,56 @@ def test_duplicate_returns_the_existing_source(client: TestClient, db_session: S
     assert second["source"]["filename"] == "scrim.mp4"
     assert second["upload_id"] is None and second["parts"] == []
     assert db_session.scalar(select(func.count()).select_from(Source)) == before
+
+
+def test_metadata_is_saved_with_a_stored_upload(client: TestClient, db_session: Session) -> None:
+    content = b"review notes"
+    upload = init(
+        client,
+        content,
+        filename="review.md",
+        mime="text/markdown",
+        title="Final review",
+        description="Notes from the last scrim",
+        tags=["scrim", "review"],
+    ).json()
+
+    response = complete(client, upload, put_parts(client, upload, content), process=False)
+    assert response.status_code == 200
+    assert response.json()["status"] == "stored"
+    assert response.json()["title"] == "Final review"
+    assert response.json()["description"] == "Notes from the last scrim"
+    assert response.json()["tags"] == ["scrim", "review"]
+
+    source = db_session.get(Source, uuid.UUID(upload["source"]["id"]))
+    assert source is not None
+    assert (source.title, source.description, source.tags) == (
+        "Final review",
+        "Notes from the last scrim",
+        ["scrim", "review"],
+    )
+
+
+def test_duplicate_upload_updates_existing_metadata(client: TestClient) -> None:
+    content = b"same notes"
+    first = init(client, content, filename="notes.md", mime="text/markdown", title="Old title").json()
+    complete(client, first, put_parts(client, first, content), process=False)
+
+    duplicate = init(
+        client,
+        content,
+        filename="renamed.md",
+        mime="text/markdown",
+        title="New title",
+        description="Updated context",
+        tags=["updated"],
+    ).json()
+
+    assert duplicate["duplicate"] is True
+    assert duplicate["source"]["id"] == first["source"]["id"]
+    assert duplicate["source"]["title"] == "New title"
+    assert duplicate["source"]["description"] == "Updated context"
+    assert duplicate["source"]["tags"] == ["updated"]
 
 
 def test_abort_then_retry(client: TestClient, test_settings: Path) -> None:

@@ -13,10 +13,10 @@ EXPECTED_COUNTS = {
     "teams": 1,
     "players": 5,
     "opponents": 3,
-    "events": 6,
+    "events": 8,
     "sources": 4,
     "insights": 20,
-    "action_items": 8,
+    "action_items": 10,
     "vod_markers": 12,
     "glossary_terms": 30,
 }
@@ -47,12 +47,14 @@ def test_seed_rows_match_the_brief() -> None:
     assert len(covered_players) == 5
 
 
-def test_events_fall_in_the_next_7_days() -> None:
+def test_events_fall_in_the_week_from_yesterday() -> None:
     tz = ZoneInfo(load_data().events["timezone"])
     now = datetime(2027, 1, 5, 9, 0, tzinfo=tz)
     events = [r for r in build_rows(load_data(), now) if isinstance(r, m.Event)]
     start_of_today = now.replace(hour=0, minute=0)
-    assert all(start_of_today <= e.starts_at < start_of_today + timedelta(days=7) for e in events)
+    # Yesterday's scrim is the last session, for Highlights; the rest is this week
+    assert all(start_of_today - timedelta(days=1) <= e.starts_at < start_of_today + timedelta(days=7) for e in events)
+    assert sum(e.starts_at < start_of_today for e in events) == 1
     assert all(e.ends_at > e.starts_at for e in events)
 
 

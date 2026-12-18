@@ -22,7 +22,7 @@ import { APP_ROOT } from "@/lib/nav";
 import { useActiveRole } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-const SUGGESTIONS = [
+export const SUGGESTIONS = [
   "What did we note about Team Alpha?",
   "Show Player Jungle's action items",
   "Summarise last debrief",
@@ -62,7 +62,7 @@ function resultRows(results: SearchResults | undefined, isCoach: boolean): Row[]
     ...results.sources.map((s) => ({
       type: "result" as const,
       key: `source-${s.id}`,
-      label: s.filename,
+      label: s.title || s.filename,
       detail: "File",
       href: citationHref({ source_id: s.id, source_kind: s.kind, vod_seconds: null }),
       icon: icon(KIND_ICONS[s.kind] ?? FileText),
@@ -102,8 +102,19 @@ function useIsMac(): boolean {
   );
 }
 
-/** The one entry point for asking and searching, in the middle of the header. */
-export function AskPill() {
+interface AskPillProps {
+  /** "up" opens the results above the pill, for a pill near the bottom of the screen. */
+  placement?: "down" | "up";
+  /** Off when suggested questions already show beside the pill, as on Home. */
+  suggestions?: boolean;
+  className?: string;
+}
+
+/**
+ * The one entry point for asking and searching: in the header, or in the Ask Ryze card on Home.
+ * Only one is on screen at a time, so Ctrl+K always has one place to go.
+ */
+export function AskPill({ placement = "down", suggestions = true, className }: AskPillProps) {
   const router = useRouter();
   const { ask } = useAsk();
   const isCoach = useActiveRole() === "coach";
@@ -175,10 +186,11 @@ export function AskPill() {
 
   const optionId = (index: number) => `${listId}-option-${index}`;
   const showList = open && trimmed.length > 0;
+  const showDropdown = open && (trimmed.length > 0 || suggestions);
 
   return (
     <div
-      className="relative w-full"
+      className={cn("relative w-full", className)}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
@@ -219,8 +231,14 @@ export function AskPill() {
         </button>
       </div>
 
-      {open && (
-        <div className="absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-[24px] border border-separator bg-popover p-2 text-popover-foreground shadow-card">
+      {showDropdown && (
+        <div
+          className={cn(
+            "absolute inset-x-0 z-40 overflow-hidden",
+            placement === "up" ? "bottom-full mb-2" : "top-full mt-2",
+            "rounded-[24px] border border-separator bg-popover p-2 text-popover-foreground shadow-card",
+          )}
+        >
           {!trimmed ? (
             <div className="flex flex-col gap-2 p-2">
               <p className="text-xs font-medium text-muted-foreground">Try asking</p>

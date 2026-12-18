@@ -2,15 +2,9 @@
 
 import { useSyncExternalStore } from "react";
 
-import { useMe } from "@/lib/api";
+import { useHomeStats, useMe } from "@/lib/api";
+import { summaryLine, timeOfDay } from "@/lib/home";
 import { useActiveRole } from "@/lib/session";
-
-function timeOfDay(hour: number | null): string {
-  if (hour === null) return "Hello";
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
-}
 
 /**
  * The viewer's hour, read only in the browser. The prerendered page can't know the
@@ -24,16 +18,22 @@ function useHour(): number | null {
   );
 }
 
-/** "Good evening, Coach", or the player's name in the player role. Uses the viewer's clock. */
+/** "Good morning, Coach" (or the player's name), and a line of real counts. */
 export function HomeGreeting() {
   const role = useActiveRole();
   const me = useMe();
+  const stats = useHomeStats();
   const hour = useHour();
   const player = me.data?.roles.find((r) => r.role === "player")?.player;
   const name = role === "player" ? (player?.ign ?? "there") : "Coach";
+  const summary = stats.data ? summaryLine(stats.data.counts) : "";
+
   return (
-    <>
-      {timeOfDay(hour)}, {name}
-    </>
+    <div className="flex min-h-8 flex-col gap-1">
+      <h1 className="text-3xl leading-8 sm:text-4xl sm:leading-10">
+        {timeOfDay(hour)}, {name}
+      </h1>
+      <p className="min-h-6 text-purple">{stats.data ? summary || "Nothing due. You're all caught up" : null}</p>
+    </div>
   );
 }
