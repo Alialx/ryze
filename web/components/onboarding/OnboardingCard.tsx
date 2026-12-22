@@ -49,5 +49,7 @@ export function FormError({ id, children }: { id?: string; children: React.React
   );
 }
 
-/** Classes for the full-width card buttons. */
+/** Classes for full-width buttons in onboarding cards. */
 export const CARD_BUTTON = "h-12 w-full text-base";
+export const CARD_PRIMARY =
+  "h-12 w-full bg-purple text-base text-white hover:bg-purple-strong active:bg-purple-strong disabled:bg-purple disabled:text-white";

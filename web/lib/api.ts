@@ -6,6 +6,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { ACCESS_PATH } from "@/lib/nav";
 import type { InviteRole, MemberRole } from "@/lib/roles";
+import { responseData } from "@/lib/api-response";
 import { getAccessToken, isSessionConfirmed, markSignedOut } from "@/lib/session";
 import type { SourceKind, UploadedPart } from "@/lib/uploads";
 
@@ -40,6 +41,7 @@ export interface Team {
 }
 
 export interface Me {
+  user_id: string;
   team: Team;
   role: MemberRole;
   display_name: string;
@@ -150,7 +152,7 @@ export async function apiRequest(path: string, init?: RequestInit, { isPublic = 
 }
 
 export async function apiFetch<T>(path: string, init?: RequestInit, options?: { isPublic?: boolean }): Promise<T> {
-  return (await (await apiRequest(path, init, options)).json()) as T;
+  return responseData<T>(await apiRequest(path, init, options));
 }
 
 function profileForm(profile: ProfileInput): FormData {
@@ -369,8 +371,19 @@ export const api = {
     if (logo) form.set("logo", logo);
     return apiFetch<Me>("/teams", { method: "POST", body: form });
   },
+  finishTeamSetup: (teamId: string) => apiFetch<void>(`/teams/${teamId}/finish`, { method: "POST" }),
   updateProfile: (profile: ProfileInput) => apiFetch<Me>("/me/profile", { method: "PATCH", body: profileForm(profile) }),
   members: (teamId: string) => apiFetch<TeamMember[]>(`/teams/${teamId}/members`),
+  membership: async (): Promise<Me | null> => {
+    try {
+      return await apiFetch<Me>("/me", undefined, { isPublic: true });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return null;
+      throw error;
+    }
+  },
+  removeMember: (teamId: string, userId: string) =>
+    apiFetch<void>(`/teams/${teamId}/members/${userId}`, { method: "DELETE" }),
   invites: (teamId: string) => apiFetch<Invite[]>(`/teams/${teamId}/invites`),
   resetInvite: (teamId: string, role: InviteRole) =>
     apiFetch<Invite>(`/teams/${teamId}/invites/${role}/reset`, { method: "POST" }),
@@ -412,6 +425,14 @@ export function useMe() {
 
 export function useMembers(teamId: string | undefined) {
   return useQuery({ queryKey: queryKeys.members(teamId ?? ""), queryFn: () => api.members(teamId!), enabled: !!teamId });
+}
+
+export function useRemoveMember(teamId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) => api.removeMember(teamId!, userId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.members(teamId ?? "") }),
+  });
 }
 
 /** The team's Coach, Analyst and Player links. Opening them creates any that are missing. */

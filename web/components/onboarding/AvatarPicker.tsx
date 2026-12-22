@@ -133,7 +133,6 @@ export function AvatarPicker({
           );
         })}
       </div>
-      <p className="text-xs text-muted-foreground">PNG, JPEG or WebP, up to 2 MB.</p>
       {error && (
         <p id={errorId} role="alert" className="text-sm text-purple-strong">
           {error}

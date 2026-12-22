@@ -75,7 +75,6 @@ export async function ensureSession(): Promise<void> {
 const MESSAGES: Record<string, string> = {
   invalid_code: "That code is invalid or has expired. Check it and try again.",
   too_many_attempts: "Too many attempts. Try again in 10 minutes.",
-  code_claimed: "Someone is setting up this code's team. Try again in a few minutes.",
   not_ready: "The demo isn't ready yet. Try again later.",
 };
 const FALLBACK = "Something went wrong. Check your connection and try again.";
@@ -84,10 +83,10 @@ const FALLBACK = "Something went wrong. Check your connection and try again.";
 export class AccessError extends Error {}
 
 /**
- * What a checked code leads to: create its team, open the team you're already in, or
- * ask the head coach for an invite because someone else created it.
+ * What a checked code leads to: create a team, resume this account's unfinished setup,
+ * or open the team this account already belongs to.
  */
-export type CodeResult = "create" | "member" | "taken";
+export type CodeResult = "create" | "setup" | "member";
 
 /** Signs in anonymously if needed, then checks the code. Creating the team comes next. */
 export async function redeemAccessCode(code: string): Promise<CodeResult> {
@@ -97,8 +96,8 @@ export async function redeemAccessCode(code: string): Promise<CodeResult> {
     const { data, error } = await getSupabase().rpc("redeem_access_code", { code });
     if (error) throw error;
     const status = data?.status;
-    if (status === "member") markJoined();
-    if (status === "create" || status === "member" || status === "taken") return status;
+    if (status === "member" || status === "setup") markJoined();
+    if (status === "create" || status === "setup" || status === "member") return status;
     failure = data?.error;
   } catch (error) {
     console.error("[ryze] Could not redeem the access code:", error);

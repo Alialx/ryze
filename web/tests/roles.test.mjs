@@ -54,9 +54,12 @@ test("the role comes from the membership, not the browser", () => {
   assert.doesNotMatch(read("../components/shell/AvatarMenu.tsx"), /switchRole/);
 });
 
-test("the access screen steps through create team, profile and invites", () => {
+test("the access screen resumes setup and finishes only from the invite step", () => {
   const form = read("../components/access/AccessForm.tsx");
-  for (const step of ['"create"', '"profile"', '"invite"', '"taken"']) assert.match(form, new RegExp(`step === ${step}`));
+  assert.match(form, /type Step = "code" \| "create" \| "profile" \| "invite"/);
+  assert.match(form, /result === "setup"/);
+  assert.match(form, /api\.finishTeamSetup\(me\.team\.id\)/);
+  assert.doesNotMatch(form, /step === "taken"/);
   assert.match(form, /<InviteLinks teamId=/);
 });
 

@@ -4,9 +4,8 @@ import { LoaderCircle } from "lucide-react";
 import { useId, useState } from "react";
 
 import { AvatarPicker, avatarSrc, useObjectUrl } from "@/components/onboarding/AvatarPicker";
-import { AvatarStack } from "@/components/onboarding/AvatarStack";
-import { CARD_BUTTON, CardActions, FormError, OnboardingCard } from "@/components/onboarding/OnboardingCard";
-import { Avatar } from "@/components/ui/avatar";
+import { CARD_PRIMARY, CardActions, FormError, OnboardingCard } from "@/components/onboarding/OnboardingCard";
+import { TrackingAvatar } from "@/components/onboarding/TrackingAvatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError, type AvatarChoice, type ProfileInput } from "@/lib/api";
@@ -18,6 +17,8 @@ export const DISPLAY_NAME_MAX = 60;
 export function ProfileForm({
   title,
   subtitle,
+  rolePill,
+  badge,
   initialName = "",
   submitLabel,
   onSubmit,
@@ -27,6 +28,10 @@ export function ProfileForm({
 }: {
   title: React.ReactNode;
   subtitle: React.ReactNode;
+  /** Optional role pill above the selected picture. */
+  rolePill?: string;
+  /** The joining team's logo, shown as a badge on the selected picture. */
+  badge?: React.ReactNode;
   initialName?: string;
   submitLabel: string;
   onSubmit: (profile: ProfileInput) => Promise<void>;
@@ -69,7 +74,16 @@ export function ProfileForm({
 
   return (
     <OnboardingCard
-      top={<AvatarStack center={<Avatar src={avatarSrc(avatar, preview)} name={trimmed || "?"} className="size-20 text-xl ring-2 ring-card" />} />}
+      top={
+        <div className="flex flex-col items-center gap-3">
+          {rolePill && (
+            <span className="rounded-full bg-purple-tint px-3 py-1 text-xs font-semibold text-purple-strong">
+              {rolePill}
+            </span>
+          )}
+          <TrackingAvatar src={avatarSrc(avatar, preview)} name={trimmed || "?"} badge={badge} />
+        </div>
+      }
       title={title}
       subtitle={subtitle}
     >
@@ -95,7 +109,7 @@ export function ProfileForm({
         {extra}
         <FormError id={errorId}>{error}</FormError>
         <CardActions>
-          <Button type="submit" aria-disabled={saving} className={CARD_BUTTON}>
+          <Button type="submit" aria-disabled={saving} className={CARD_PRIMARY}>
             {saving && <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden />}
             {submitLabel}
           </Button>

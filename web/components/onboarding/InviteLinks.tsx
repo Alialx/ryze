@@ -23,7 +23,13 @@ function shortLink(url: string): string {
  * One invite link per role, with copy and reset. Shown after creating a team and in
  * Settings, for the head coach only. The link sets the role; whoever opens it can't change it.
  */
-export function InviteLinks({ teamId }: { teamId: string }) {
+export function InviteLinks({
+  teamId,
+  footnote = "Links work for 14 days. Reset one to stop the old link working.",
+}: {
+  teamId: string;
+  footnote?: string;
+}) {
   const invites = useInvites(teamId);
   const reset = useResetInvite(teamId);
   const [notice, setNotice] = useState<{ role: InviteRole; text: string } | null>(null);
@@ -119,7 +125,7 @@ export function InviteLinks({ teamId }: { teamId: string }) {
         })}
       </ul>
       <p className="text-center text-xs text-muted-foreground">
-        Links work for 14 days. Reset one to stop the old link working.
+        {footnote}
       </p>
     </div>
   );
