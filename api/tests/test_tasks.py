@@ -9,14 +9,14 @@ from sqlalchemy.orm import Session
 from app import models as m
 from seed.seed import stable_id
 from tests.conftest import DEV_TEAM_ID
-from tests.test_permissions import MID, PLAYER, player  # noqa: F401 (fixture)
+from tests.test_permissions import MID, player  # noqa: F401 (fixture)
 
 # Seed dates are days from today in the seed's timezone
 TODAY = datetime.now(ZoneInfo("Asia/Kuala_Lumpur")).date().isoformat()
 
 
-def tasks(client: TestClient, headers=None, **params) -> dict:
-    response = client.get("/tasks", params={"today": TODAY, **params}, headers=headers)
+def tasks(client: TestClient, **params) -> dict:
+    response = client.get("/tasks", params={"today": TODAY, **params})
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -87,18 +87,18 @@ def test_coaches_add_approve_dismiss_and_edit(client: TestClient) -> None:
 
 
 def test_players_see_and_tick_only_their_own_tasks(player: TestClient, db_session: Session) -> None:  # noqa: F811
-    body = tasks(player, headers=PLAYER)
+    body = tasks(player)
     # Player Jungle's own task; the AI suggestion about them stays with the coach
     assert [t["text"] for t in body["items"]] == ["Practise bot-side starts in the next 3 scrims"]
     own = body["items"][0]
-    done = player.patch(f"/tasks/{own['id']}", json={"status": "completed"}, headers=PLAYER)
+    done = player.patch(f"/tasks/{own['id']}", json={"status": "completed"})
     assert done.status_code == 200 and done.json()["status"] == "completed"
-    assert player.patch(f"/tasks/{own['id']}", json={"priority": "low"}, headers=PLAYER).status_code == 403
-    assert player.patch(f"/tasks/{own['id']}", json={"status": "dismissed"}, headers=PLAYER).status_code == 403
+    assert player.patch(f"/tasks/{own['id']}", json={"priority": "low"}).status_code == 403
+    assert player.patch(f"/tasks/{own['id']}", json={"status": "dismissed"}).status_code == 403
 
     others = db_session.scalar(
         select(m.ActionItem.id).where(m.ActionItem.team_id == DEV_TEAM_ID, m.ActionItem.player_id == MID)
     )
-    assert player.patch(f"/tasks/{others}", json={"status": "completed"}, headers=PLAYER).status_code == 404
-    assert player.post("/tasks", json={"text": "x"}, headers=PLAYER).status_code == 403
-    assert player.get("/tasks", params={"view": "ai"}, headers=PLAYER).json()["total"] == 0
+    assert player.patch(f"/tasks/{others}", json={"status": "completed"}).status_code == 404
+    assert player.post("/tasks", json={"text": "x"}).status_code == 403
+    assert player.get("/tasks", params={"view": "ai"}).json()["total"] == 0

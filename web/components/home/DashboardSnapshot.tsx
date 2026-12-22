@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useHomeStats, type Stat } from "@/lib/api";
 import { changeBadge, formatNumber } from "@/lib/home";
 import { APP_ROOT } from "@/lib/nav";
-import { useActiveRole } from "@/lib/session";
+import { useMemberRole } from "@/lib/session";
 
 function StatTile({ label, stat, border, detail }: { label: string; stat: Stat; border: string; detail?: string }) {
   const badge = changeBadge(stat);
@@ -117,7 +117,9 @@ export function ForYou() {
   );
 }
 
-/** Coaches see the dashboard snapshot; players see what's new for them. */
+/** Staff see the dashboard snapshot; players see what's new for them. */
 export function SnapshotForRole() {
-  return useActiveRole() === "coach" ? <DashboardSnapshot /> : <ForYou />;
+  const { role, staffView } = useMemberRole();
+  if (role === null) return null;
+  return staffView ? <DashboardSnapshot /> : <ForYou />;
 }

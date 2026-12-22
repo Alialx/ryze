@@ -6,7 +6,7 @@ Dec 11, 2026 · @Alia
 
 Ryze is a team knowledge tool for League of Legends coaching staff: drop in any file (VODs, debrief audio, notes, spreadsheets, notebook photos), and AI splits it into tagged insight cards that anyone on the team can search by asking a question.
 
-Visitors land on a public page at `/`. Hackathon judges open the app with an access code, and each code gets its own demo team.
+Visitors land on a public page at `/`. Hackathon judges sign in anonymously and enter an access code. Multiple judges can share one code: each distinct anonymous account creates its own demo team from the template. Tabs and windows that share the same browser session also share the anonymous account, so re-entering the code resumes that account's unfinished setup or opens its existing team.
 
 - **Hackathon:** Cloud9 x JetBrains "Sky's the Limit", **Category 2 (LoL): Macro Scouting and Draft Management System**, entered as a custom coaching innovation that removes spreadsheet chaos.
 - **Deadline:** 12 January 2027, 11:00am PST (13 January, 3:00am Malaysia time).
@@ -37,8 +37,8 @@ The demo must show one complete loop: drop a file, watch it become insight cards
 - VOD review screen: player, phase tabs, timeline with markers, events list, notes panel
 - Home dashboard, Library, Player and Opponent pages
 - Public landing page with the AsciiBrain hero animation
-- Access codes: anonymous sign-in plus a code, with a separate demo team per code
-- Coach and player roles, a template team to copy for each code, and upload limits on the hosted demo
+- Access codes: anonymous sign-in plus a shared code; each distinct account creates its own pre-seeded team
+- Head coach, coach, analyst and player roles, role-specific invite links, and upload limits on the hosted demo
 - Seed data so the demo works offline
 
 ### Stretch (only after the MVP loop works)
@@ -55,12 +55,12 @@ The demo must show one complete loop: drop a file, watch it become insight cards
 - Match outcome or draft prediction
 - Discord voice bot (Cloud9 debriefs are in person)
 - Native iOS app and widgets
-- Email or password accounts, team invites and team management
+- Email or password accounts and email invitations (team invite links and head-coach member management are in scope)
 - Riot Games branding (the Riot logo, fist mark or wordmark). Game icons, such as lane positions, are fine
 
 ## Design system
 
-Ryze uses a light, calm dashboard style taken from the Huddly and Kintsugi references: a near-white page, white rounded cards, black text and black pill buttons. Purple is the accent, lavender tints take the place of neutral greys, and pale blues mark schedules and statuses. Every fill is solid: no gradients anywhere. The VOD review screen is the one dark screen; the Up next card on Home is the one dark card.
+Ryze uses a light, calm dashboard style taken from the Huddly and Kintsugi references: a near-white page, white rounded cards, black text and black pill buttons. Purple is the accent, lavender tints take the place of neutral greys, and pale blues mark schedules and statuses. Fills are solid throughout the UI; the supplied avatar illustrations are the exception and retain their gradients. The VOD review screen is the one dark screen; the Up next card on Home is the one dark card.
 
 ### Typography
 
@@ -96,7 +96,7 @@ Ryze uses a light, calm dashboard style taken from the Huddly and Kintsugi refer
 | `--white` | `#FFFFFF` | Text and icons on `--purple` and `--purple-strong` only |
 | `--win` / `--loss` | `#22A06B` / `#E5484D` | Wins, losses, stat changes only |
 
-Solid fills only: no gradients in tokens, components or pages (a test scans the web app for them). Cards are white, except the Up next card on Home (solid `--purple-strong`) and the Ask Ryze card (solid `--brain-light`). White text and icons are used only on black, `--purple` or `--purple-strong`; on any lighter purple or blue, text and icons are `--purple-strong` (or `--purple` for icons on `--brain-light`). Green and red appear only for completed and overdue, positive and negative changes, and high priority. `--purple-strong` on `--purple-soft` is 4.45:1, below the 4.5:1 WCAG AA threshold for normal text; keep purple-soft for non-text accents and icon tiles. Disabled buttons use a solid tint with `--muted` text, not reduced opacity, so they stay legible. Every text pairing meets WCAG AA and every icon 3:1; `web/tests/design-tokens.test.mjs` checks the pairings below.
+Solid fills only in tokens, components and pages (a test scans the web app for them), except the supplied avatar illustrations. Cards are white, except the Up next card on Home (solid `--purple-strong`) and the Ask Ryze card (solid `--brain-light`). White text and icons are used only on black, `--purple` or `--purple-strong`; on any lighter purple or blue, text and icons are `--purple-strong` (or `--purple` for icons on `--brain-light`). Green and red appear only for completed and overdue, positive and negative changes, and high priority. `--purple-strong` on `--purple-soft` is 4.45:1, below the 4.5:1 WCAG AA threshold for normal text; keep purple-soft for non-text accents and icon tiles. Disabled buttons use a solid tint with `--muted` text, not reduced opacity, so they stay legible. Every text pairing meets WCAG AA and every icon 3:1; `web/tests/design-tokens.test.mjs` checks the pairings below.
 
 Colour on Home, element by element:
 
@@ -137,7 +137,7 @@ Dark VOD screen: background `#0E0F11`, cards `#17181B`, text `#EDEDED`; preserve
 - Bubble bar (`BubbleBar`): a floating vertical pill on the left, vertically centred, 16px from the edge; white, hairline border, soft shadow, fully rounded. Icon-only 40px round buttons: Home, Library, VODs, Players, Opponents, Insights, then after a gap Settings and Sign out. Active is a `--purple` circle with a white icon; hover is `--brain-light` with a `--purple-strong` icon. Every button has a tooltip, an aria-label and a focus ring
 - Players and Opponents open a popover beside the bar listing them (with lane icons for players), with View all, which opens the matching Library folder. The player role does not see Settings or Insights
 - Below 768px the bubble bar is a floating horizontal pill at the bottom of the screen, centred, 16px up; its tooltips and popovers open upwards. Pages leave room at the bottom so nothing sits under it
-- Header, inside the page on the same background with no border: the horizontal logo (28px) linking to `/app`, the Ask Ryze pill in the centre (up to 560px), then notifications and the avatar menu (active role, switch role, sign out). Below 768px the logo and icons share the first row and the pill takes a full-width row under them. On Home the header is only the logo and the actions: its Ask Ryze pill sits in the right column
+- Header, inside the page on the same background with no border: the horizontal logo (28px) linking to `/app`, the Ask Ryze pill in the centre (up to 560px), then notifications and the avatar menu (picture, display name, server-assigned role, team and sign out; no role switch). Below 768px the logo and icons share the first row and the pill takes a full-width row under them. On Home the header is only the logo and the actions: its Ask Ryze pill sits in the right column
 - Ask Ryze pill (`AskPill`) is the single entry point for asking and searching: sparkle, "Ask Ryze or search notes, files and players", a Ctrl K or ⌘K hint (which focuses it) and a mic button. Empty and focused, it suggests questions; while typing, its first row asks Ryze and a Results section lists matching players, opponents, files and insights. Answers open in `AskPanel`, a slide-over from the right
 - Ask Ryze pill details: the dropdown is a white card under the pill. Empty: "Try asking" with three suggested question chips. Typing: "Ask Ryze: <question>" first and selected, then Results (up to 5 each of players, opponents, files and insights, labelled by type); arrow keys move, Enter chooses, Escape clears then closes. The mic is disabled until voice input exists
 - AskPanel slides in from the right (full height, up to 448px wide): the question as the title, a loading skeleton, the answer in muted text, and Sources chips (VOD chips show the timestamp and open the VOD there)
@@ -164,8 +164,10 @@ Dark VOD screen: background `#0E0F11`, cards `#17181B`, text `#EDEDED`; preserve
 ### Access code screen
 
 - One real text field drawn as a box per character, so pasting and screen readers work; dashes are added automatically and a complete code submits itself
-- A rejected code shakes once and explains why; an accepted one shows a tick, then opens the app
-- Someone already signed in can continue without a code
+- A rejected code shakes once and explains why; an accepted code opens Create team for a new account
+- Create team, profile and invite setup lead to the pre-seeded dashboard; leaving the invite step completes the code use
+- A returning account resumes unfinished setup or opens its existing team; a member of another team must use an invite from that team's head coach
+- `/join/:token` previews the team and fixed role, then collects a profile; players also choose an available roster entry
 
 ### Motion
 
@@ -261,7 +263,7 @@ ryze/
     lib/
       api.ts                typed API client
       supabase.ts           Supabase client, for sign-in and access codes only
-      session.ts            access token, active role, redeeming a code
+      session.ts            access token, member role from `/me`, redeeming a code
       tokens.css            design tokens
     public/fonts/           Satoshi files
 ```
@@ -272,28 +274,30 @@ Everything the team drops in is a `source`; the pipeline turns each source into 
 
 | Table | Key fields | Notes |
 | --- | --- | --- |
-| `teams` | name, is\_template | One seeded dev team, at most one template team, and one team per used access code |
+| `teams` | name, is\_template, logo\_url | One seeded dev team, at most one template team; each user creates one team from a code |
 | `players` | team\_id, ign, role (top, jungle, mid, bot, support) | Placeholder names like "Player Top" |
 | `opponents` | team\_id, name, region | Fictional names like "Team Alpha" |
 | `events` | team\_id, type (scrim, match, review, one\_on\_one, weekly\_sync), title, opponent\_id, starts\_at, ends\_at, meeting\_url, participant\_player\_ids, gcal\_event\_id | Calendar entries; uploads link to one. Without a title, the type and opponent make one ("Scrim vs Team Alpha") |
-| `sources` | team\_id, kind (vod, audio, pdf, image, note, sheet), filename, storage\_backend (local, r2), object\_key, review\_key, thumbs\_key, mime, size\_bytes, duration\_seconds, quick\_hash (unique per team), upload\_id, status (uploading, queued, processing, ready, stored, failed), stage, error, event\_id, uploaded\_by, player\_id | One row per dropped file; player\_id is the player it is about; quick\_hash finds files already uploaded; upload\_id is set only while uploading |
+| `sources` | team\_id, kind (vod, audio, pdf, image, note, sheet), filename, storage\_backend (local, r2), object\_key, review\_key, thumbs\_key, mime, size\_bytes, duration\_seconds, quick\_hash (unique per team), upload\_id, status (uploading, queued, processing, ready, stored, failed), stage, error, event\_id, uploaded\_by, uploaded\_by\_user\_id, player\_id | One row per dropped file; stable uploader ID controls analyst access; player\_id is the player it is about; quick\_hash finds files already uploaded |
 | `transcripts` | team\_id, source\_id, text, segments (JSON: start, end, text) | Audio and VOD only |
 | `insights` | team\_id, source\_id, text, summary, player\_ids, opponent\_id, phase (draft, early, mid, late), topic, vod\_seconds, author (ai, human), status (suggested, approved), visibility (team, staff\_only), embedding vector(384) | The card people see |
 | `action_items` | team\_id, insight\_id (empty for tasks added by hand), player\_id, text, due\_date, source (coach, ai), status (suggested, scheduled, in\_progress, completed, dismissed), priority (high, medium, low), kind (message, call, meeting, review, note), event\_id, opponent\_id, source\_id, created\_by | The Home tasks table: action items from debriefs, tasks coaches add, and AI-suggested to-dos (status suggested until a coach approves or dismisses them). Overdue is not stored: due before today and not completed |
 | `vod_markers` | team\_id, source\_id, seconds, kind (event, note), label, insight\_id | Dots on the VOD timeline |
 | `vod_drawings` | team\_id, source\_id, seconds, label, shapes (JSON), created\_by | Saved drawings on a VOD frame |
 | `glossary_terms` | team\_id, term (unique per team), aliases (list) | Esports dictionary for transcript correction |
-| `access_codes` | code\_hash, label, team\_id (empty until first use), uses, max\_uses (default 5), expires\_at, revoked | Only a bcrypt hash of each code is stored |
+| `access_codes` | code\_hash, label, uses, nullable max\_uses, expires\_at, revoked | Only a bcrypt hash is stored; one code can create separate teams for multiple accounts; null max\_uses means unlimited |
+| `access_code_claims` | code\_id, unique user\_id, claimed\_at, unique nullable team\_id, redeemed\_at | One claim and at most one team per user; a completed setup counts as a use |
 | `redeem_attempts` | user\_id, success | Limits wrong codes to 5 per user in 10 minutes |
-| `memberships` | user\_id (Supabase auth user), team\_id, role (coach, player), player\_id, tour\_done | A user belongs to one team and can hold both roles |
+| `team_members` | user\_id (unique), team\_id, role (head\_coach, coach, analyst, player), display\_name, avatar\_url, player\_id, tour\_done | One team and one server-assigned role per user |
+| `team_invites` | team\_id, role, token\_hash, token\_ciphertext, expires\_at, revoked\_at, created\_by | One active link per invited role; expires after 14 days |
 
 Access codes live in the database, not in FastAPI:
 
-- `create_access_codes(count, prefix, last_day, for_dev_team, uses_per_code)`: run in the Supabase SQL Editor; returns the codes once.
-- `redeem_access_code(code)`: called by the browser after anonymous sign-in. The first use creates a team and copies the template team into it. Later users of the code join the same team. Errors are returned as `{error, message}`, so failed attempts are still counted.
+- `create_access_codes(count, prefix, last_day, teams_per_code default null)`: run in the Supabase SQL Editor; returns the codes once. Each code can be shared; the optional limit counts completed team setups, not team members.
+- `redeem_access_code(code)`: called after anonymous sign-in. It creates or refreshes one claim per user, returns `create`, `setup`, or `member`, and never creates a team itself. A returning account resumes its unfinished setup or opens its team; another account using the same code creates a separate team.
 - `clone_template_team(new_team_id)`: copies rows with new ids. Copied sources keep the same object keys, so media is never duplicated.
 
-Row level security is on for every table with no policies, so browser keys cannot read or write tables. The app reads data only through FastAPI.
+`POST /teams` copies the template for the user's active claim and creates its `head_coach` membership. `POST /teams/{id}/finish` increments code usage once when onboarding ends. RLS is on for every table with no policies, so the browser reads and writes data only through FastAPI.
 
 Object keys in storage: `sources/{source_id}/original.{ext}`, `vods/{source_id}/review.mp4`, `vods/{source_id}/thumbs.jpg`.
 
@@ -308,7 +312,8 @@ Each page starts with placeholder content from seed data; a placeholder is any b
 | Route | Page | Main content |
 | --- | --- | --- |
 | `/` | Landing | Hero with the AsciiBrain, how it works, demo video, coaches and players, footer |
-| `/access` | Access code | One code field drawn as character boxes; signs in anonymously and joins the team |
+| `/access` | Access and onboarding | Anonymous sign-in, code, Create team, profile and invite links; each distinct account using a shared code gets its own pre-seeded team |
+| `/join/:token` | Join team | Previews the fixed role, collects a profile and, for players, an available roster entry |
 | `/app` | Home | Two columns. Main: greeting with a summary of real counts; Up next hero card (next event of any type, participants, Meeting brief, and Join now or Record now); Get started (Upload media, Add action item, Recap, Whiteboard; for players: Voice note, My action items, Recap, Watch VODs); Dashboard snapshot (VOD hours processed, insights captured this week, patch changes) or For you for players; tasks table (action items plus AI-suggested to-dos, with filters, views and search). Right: Highlights from the last debrief; this week's schedule; Ask Ryze card |
 | `/app/library` | Library | Folder cards: Scrims, Matches, Opponents, Players, Draft, Patch notes; right info panel with tags and linked files |
 | `/app/library/[folder]` | Folder | Source list with status, filters by kind, player, opponent, topic |
@@ -316,7 +321,7 @@ Each page starts with placeholder content from seed data; a placeholder is any b
 | `/app/players/[id]` | Player | Insights and action items tagged to this player; 1:1 prep view |
 | `/app/opponents/[id]` | Opponent | Everything saved about this opponent; prep brief |
 | `/app/insights` | Insights | Review queue of suggested cards; recurring topics; action-item progress per player |
-| `/app/settings` | Settings | Glossary editor; speech-to-text engine; integrations (Google Calendar, Discord) as placeholders; storage used in the whole bucket against R2's 10 GB free plan, with a warning from 80% (each team can also upload at most 2 GB) |
+| `/app/settings` | Settings | Glossary editor; speech-to-text engine; integrations (Google Calendar, Discord) as placeholders; storage usage; head-coach-only Members section with member management and invite links |
 
 ### Shared components
 
@@ -328,17 +333,27 @@ Each page starts with placeholder content from seed data; a placeholder is any b
 
 ### API endpoints
 
-Every endpoint except `/health` needs a Supabase access token (`Authorization: Bearer`) and the active role (`X-Ryze-Role: coach` or `player`), and returns only the caller's team data. Another team's ids return 404. The two local-storage endpoints use a signed, expiring URL instead, because video tags and direct uploads cannot send headers. Redeeming an access code is a Supabase function, not an endpoint.
+Every protected endpoint needs a Supabase access token (`Authorization: Bearer`) and returns only the caller's team data. The API reads the role from `team_members`; `X-Ryze-Role` is not used. Another team's ids return 404. Public invite preview is token-gated; local-storage routes use a signed, expiring URL because video tags and direct uploads cannot send headers. Redeeming a code is a Supabase function, not an endpoint.
 
 | Method and path | Purpose | Stub behaviour |
 | --- | --- | --- |
 | `GET /health` | Health check | Returns ok |
 | `POST /uploads/init` | `{filename, size_bytes, mime, quick_hash}`: creates a source and returns upload\_id, part size (16 MB) and a PUT URL per part; returns the existing source if quick\_hash matches | Same flow; with local storage, part URLs point at the API |
-| `POST /uploads/complete` | `{source_id, parts: [{part_number, etag}], process}`: joins the parts. With `process` true (the default) it sets status queued and starts the pipeline; with false it sets status stored. Only coaches may send false | Runs stub pipeline |
+| `POST /uploads/complete` | `{source_id, parts: [{part_number, etag}], process}`: joins parts. With `process` true (the default) it queues processing; only head coaches and coaches may send false to store without processing | Runs stub pipeline |
 | `POST /uploads/abort` | `{source_id}`: cancels the upload and marks the source failed | Same |
 | `PUT /uploads/{id}/parts/{n}` | Receives one part; local storage only | Writes to STORAGE\_DIR |
-| `GET /me` | Team name, the roles held, the player in the player role, and whether each role has seen the tour | From database |
-| `POST /me/tour` | `{role}`: remembers the tour was seen in that role | Updates row |
+| `GET /me` | User id, team, one role, display name, avatar, optional player and tour state | From database |
+| `PATCH /me/profile` | Display name and uploaded picture or placeholder path | Saves to existing Storage |
+| `POST /me/tour` | Remembers the tour was seen | Updates row |
+| `POST /teams` | Creates a template copy from the signed-in user's active access-code claim; makes the caller head coach | From database and template |
+| `POST /teams/{id}/finish` | Counts the code use once when the head coach leaves onboarding | Updates row |
+| `GET /teams/{id}/members` | Lists team members and their server-assigned roles | From database |
+| `PATCH /teams/{id}/members/{user_id}` | Head coach changes a member's role; last head coach cannot be demoted | Updates row |
+| `DELETE /teams/{id}/members/{user_id}` | Head coach removes a member; last head coach cannot be removed | Deletes row |
+| `GET /teams/{id}/invites` | Gets or creates Coach, Analyst and Player links; head coach only | From database |
+| `POST /teams/{id}/invites/{role}/reset` | Revokes and replaces one role link; head coach only | From database |
+| `GET /invites/{token}` | Public token-gated team and role preview | From database |
+| `POST /invites/{token}/redeem` | Joins with the invite's role and saves a profile; player links require a free roster entry | From database |
 | `GET /files/{key}` | Serves a stored file with range support; local storage only | Reads from STORAGE\_DIR |
 | `GET /storage/usage` | Total bytes stored, the 10 GB limit and the 80% warning | Size of the local folder |
 | `GET /sources` | List sources, newest first; filter by kind, status, player. Players get only files tagged to them | From database |
@@ -445,7 +460,7 @@ Built (with stubs):
 - VODs and audio run detect_kind, prepare_media, transcribe, correct_with_glossary, split_into_insights, tag, embed, save. PDFs, sheets, notes and images run detect_kind, extract, then the same last five.
 - `sources.stage` holds the current stage; when a file fails, it keeps the stage that failed and `error` explains it. A file that fails processing keeps its original, still counts toward the 2 GB, and can be processed again.
 - New cards are AI-suggested and team-visible, so players see them once a coach approves. A file tagged to a player tags every card with that player. VOD cards with a time also get a note marker.
-- Store only: coaches can upload a file without processing it (status `stored`) and process it later with `POST /sources/{id}/process`. Players' uploads are always processed.
+- Store only: head coaches and coaches can upload a file without processing it (status `stored`) and process it later with `POST /sources/{id}/process`. Analysts' and players' uploads are always processed.
 - When the API starts, files left queued or processing by a stopped server are marked failed ("Processing was interrupted").
 - ffmpeg must be installed for VODs and audio; without it they fail with a message saying so.
 
@@ -464,14 +479,16 @@ Step 4. In web/, create a Next.js App Router project with TypeScript, Tailwind a
 Built in parts, each planned and approved before it starts.
 
 - **Part A, landing page (built):** the app moved under `/app`; `/` is the landing page with the AsciiBrain; `/access` is the access code screen.
-- **Part B, access codes and team scoping (built):** the tables and SQL functions in Data model, row level security, anonymous sign-in, the access code form, token and role checks in FastAPI, and `team_id` on every query. Until Part C, everyone enters as a coach.
-- **Part C, template team, roles and limits (built):** the "Ryze Demo" template team in `api/template/data`, built by `scripts/build_template.py`, with media added later in `api/template/media`; copies move their dates forward. A role picker after the code, an avatar menu to switch roles or sign out, and a three-card tour per role. Coach and player rules live in `app/permissions.py`: every new insight or action item query goes through `visible_insights` or `visible_action_items`, and coach-only endpoints use `CoachMember`. Uploads allow 500 MB per file and 2 GB per team, and players upload only audio, images and notes (.md, .txt) tagged to themselves. `GET /me` and `POST /me/tour` serve the picker and tour.
+- **Part B, access codes and team scoping (built):** anonymous sign-in, rate-limited code redemption, per-user claims and shared judge codes. Each distinct account using a code gets its own team; repeating in the same browser session reuses that anonymous account and resumes setup or opens its team. RLS is enabled, and FastAPI checks the membership role and team on every protected request.
+- **Part C, template team, roles and limits (built):** the "Ryze Demo" template team in `api/template/data`, built by `scripts/build_template.py`, with media added later in `api/template/media`; copies move their dates forward. The access flow creates a team, sets up the head-coach profile and offers Coach, Analyst and Player invite links. `/join/:token` fixes each invitee's role; Settings → Members is head-coach-only. There is no role picker or role switch. Permissions live in `app/permissions.py`; roles come from `team_members`, not request headers. Uploads allow 500 MB per file and 2 GB per team; analysts and players can upload only audio, images and notes, with player uploads tagged to themselves. `GET /me` and `POST /me/tour` serve the profile and tour.
 
 Checks:
 
-- [ ] A dev code from `create_access_codes` opens the seeded team at `/app`
+- [ ] A shared code creates a separate, pre-seeded team for each distinct anonymous account
 - [ ] A wrong code shows a friendly error, and the sixth try in 10 minutes is refused
 - [ ] Opening `/app` signed out leads to `/access`
+- [ ] Re-entering a code resumes the same account's unfinished setup; only Continue or Skip on the invite card counts a completed setup
+- [ ] The API ignores a forged `X-Ryze-Role` header and uses the role from `team_members`
 - [ ] `uv run pytest` passes, including the access code and team scoping tests
 
 ### Step 5: Home dashboard 
@@ -482,13 +499,13 @@ Step 5. Implement GET /stats/home, GET /calendar/upcoming, POST /events, GET /ev
 
 - [ ] Home shows seeded data and matches the two-column layout at 1440px, 1280px and below 1024px
 - [ ] Approving an AI suggestion, ticking a task and dismissing one persist after reload
-- [ ] No gradients anywhere; every colour pairing passes `npm test`
+- [ ] No gradients outside supplied avatar art; every colour pairing passes `npm test`
 - [ ] Ticking an action item persists after reload
 
 ### Step 6: Drop zone and processing tray 
 
 ```
-Step 6. Build DropOverlay: dragging files anywhere in the app shows a full-page overlay; dropping uploads them with the flow below. Also open a file picker from the Drop files button. Build ProcessingTray (bottom left or as a panel): one row per file with name, kind icon, and the current stage from the SSE progress stream (Uploading, Transcribing, Reading, Tagging, Ready, Failed), with the upload percentage while uploading. When a file is ready, show a toast with a link to its new insights and refresh the relevant queries. Coaches choose per drop whether files are processed (transcribed, read and tagged) or stored only; players' files are always processed. Follow progress with GET /sources/{id}/progress read through fetch. Map stages to labels: queued (uploaded, waiting for the pipeline) is Queued; prepare_media and transcribe are Transcribing; detect_kind and extract are Reading; correct_with_glossary, split_into_insights, tag, embed and save are Tagging.
+Step 6. Build DropOverlay: dragging files anywhere in the app shows a full-page overlay; dropping uploads them with the flow below. Also open a file picker from the Drop files button. Build ProcessingTray (bottom left or as a panel): one row per file with name, kind icon, and the current stage from the SSE progress stream (Uploading, Transcribing, Reading, Tagging, Ready, Failed), with the upload percentage while uploading. When a file is ready, show a toast with a link to its new insights and refresh the relevant queries. Head coaches and coaches choose per drop whether files are processed (transcribed, read and tagged) or stored only; analysts' and players' files are always processed. Follow progress with GET /sources/{id}/progress read through fetch. Map stages to labels: queued (uploaded, waiting for the pipeline) is Queued; prepare_media and transcribe are Transcribing; detect_kind and extract are Reading; correct_with_glossary, split_into_insights, tag, embed and save are Tagging.
 
 Upload flow (lib/uploads.ts), the same for local storage and R2:
 - Compute quick_hash in the browser: SHA-256, in lowercase hex, of the file size as a decimal string, then the first 8 MB, then the last 8 MB (the two overlap for small files).
@@ -500,7 +517,7 @@ Upload flow (lib/uploads.ts), the same for local storage and R2:
 - [ ] Dropping 3 different file types shows 3 rows moving through stages to Ready
 - [ ] The tray shows upload percentage, and dropping the same file again reuses the existing source
 - [ ] New insights appear in the app without a manual refresh
-- [ ] A coach can drop a file as Store only; its row ends at Stored, and a player is never offered the choice
+- [ ] A head coach or coach can drop a file as Store only; analysts and players are never offered that choice
 
 ### Step 7: VOD review screen 
 

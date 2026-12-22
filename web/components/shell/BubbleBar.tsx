@@ -21,7 +21,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useOpponents, usePlayers } from "@/lib/api";
 import { APP_ROOT, isActivePath, VOD_FOLDER } from "@/lib/nav";
-import { signOut, useActiveRole } from "@/lib/session";
+import { signOut, useMemberRole } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 // Below 768px the bar lies along the bottom, so tooltips and popovers open upwards.
@@ -175,8 +175,7 @@ function BarList({
 function Bar({ pathname }: { pathname: string | null }) {
   const router = useRouter();
   const wide = useIsWide();
-  const role = useActiveRole();
-  const isCoach = role === "coach";
+  const isCoach = useMemberRole().staffView;
   const players = usePlayers();
   const opponents = useOpponents();
 
@@ -227,7 +226,7 @@ function Bar({ pathname }: { pathname: string | null }) {
           isError={opponents.isError}
           items={opponents.data?.map((o) => ({ id: o.id, label: o.name, href: `${APP_ROOT}/opponents/${o.id}` }))}
         />
-        {/* Reviewing insights is coach-only */}
+        {/* Reviewing insights is for staff */}
         {isCoach && <BarLink href={`${APP_ROOT}/insights`} icon={Lightbulb} label="Insights" pathname={pathname} wide={wide} />}
       </div>
 

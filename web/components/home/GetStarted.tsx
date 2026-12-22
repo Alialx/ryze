@@ -12,7 +12,7 @@ import { useAsk } from "@/components/shell/AskPanel";
 import { useUploads } from "@/components/shell/UploadProvider";
 import { useHomeStats } from "@/lib/api";
 import { APP_ROOT, VOD_FOLDER } from "@/lib/nav";
-import { useActiveRole } from "@/lib/session";
+import { useMemberRole } from "@/lib/session";
 
 interface Action {
   title: string;
@@ -59,9 +59,9 @@ function ActionCard({ action }: { action: Action }) {
   );
 }
 
-/** Four quick actions: the coach's or the player's. */
+/** Four quick actions: the coach's, the analyst's or the player's. */
 export function GetStarted() {
-  const isCoach = useActiveRole() === "coach";
+  const { role, manage: isCoach } = useMemberRole();
   const stats = useHomeStats();
   const { openPicker } = useUploads();
   const { ask } = useAsk();
@@ -91,15 +91,27 @@ export function GetStarted() {
     },
   ];
 
+  const voiceNote: Action = {
+    title: recorder.recording ? "Stop voice note" : "Voice note",
+    subtitle: recorder.recording ? `Recording ${formatDuration(recorder.seconds)}` : "Record a quick note",
+    icon: recorder.recording ? Square : Mic,
+    tile: TILES.purple,
+    onClick: recorder.toggle,
+    pressed: recorder.recording,
+  };
+  const watchVods: Action = {
+    title: "Watch VODs",
+    subtitle: "View your team's games",
+    icon: Film,
+    tile: TILES.light,
+    href: `${APP_ROOT}/library/${VOD_FOLDER.slug}`,
+  };
+
+  // Analysts read everything staff see, and upload audio, images and notes.
+  const analystActions: Action[] = [voiceNote, coachActions[2], { ...coachActions[3], tile: TILES.strong }, watchVods];
+
   const playerActions: Action[] = [
-    {
-      title: recorder.recording ? "Stop voice note" : "Voice note",
-      subtitle: recorder.recording ? `Recording ${formatDuration(recorder.seconds)}` : "Record a quick note",
-      icon: recorder.recording ? Square : Mic,
-      tile: TILES.purple,
-      onClick: recorder.toggle,
-      pressed: recorder.recording,
-    },
+    voiceNote,
     {
       title: "My action items",
       subtitle: "What your coach assigned",
@@ -108,14 +120,15 @@ export function GetStarted() {
       onClick: () => document.getElementById("tasks")?.scrollIntoView({ behavior: "smooth", block: "start" }),
     },
     { title: "Recap", subtitle: "Summarise your last session", icon: Repeat2, tile: TILES.blue, onClick: () => ask("Summarise last debrief") },
-    { title: "Watch VODs", subtitle: "View your team's games", icon: Film, tile: TILES.light, href: `${APP_ROOT}/library/${VOD_FOLDER.slug}` },
+    watchVods,
   ];
+  const actions = isCoach ? coachActions : role === "analyst" ? analystActions : playerActions;
 
   return (
     <section aria-labelledby="get-started" className="flex flex-col gap-3">
       <SectionHeading id="get-started">Get started</SectionHeading>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {(isCoach ? coachActions : playerActions).map((action) => (
+        {actions.map((action) => (
           <ActionCard key={action.title} action={action} />
         ))}
       </div>

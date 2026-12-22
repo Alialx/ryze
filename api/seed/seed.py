@@ -338,10 +338,10 @@ def seed(session: Session, now: datetime | None = None, data_dir: Path = DATA_DI
         session.add_all(group)
         session.flush()
 
-    # Deleting the players cleared this on existing player memberships.
+    # Deleting the players cleared this on existing player members.
     session.execute(
-        update(m.Membership)
-        .where(m.Membership.team_id == team_id, m.Membership.role == "player")
+        update(m.TeamMember)
+        .where(m.TeamMember.team_id == team_id, m.TeamMember.role == "player")
         .values(player_id=team_ids(data.team["key"])("player", "jungle"))
     )
 

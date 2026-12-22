@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useUploads } from "@/components/shell/UploadProvider";
-import { useActiveRole } from "@/lib/session";
+import { useMemberRole } from "@/lib/session";
 
 function hasFiles(event: DragEvent): boolean {
   return event.dataTransfer?.types.includes("Files") ?? false;
@@ -30,7 +30,7 @@ function droppedFiles(data: DataTransfer): { files: File[]; folders: number } {
 /** Dragging files anywhere in the app shows a full-page target; dropping uploads them. */
 export function DropOverlay() {
   const { addFiles } = useUploads();
-  const role = useActiveRole();
+  const role = useMemberRole().uploads;
   const [active, setActive] = useState(false);
   const depth = useRef(0);
 

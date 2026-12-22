@@ -98,6 +98,43 @@ def test_upload_in_two_parts(client: TestClient, db_session: Session, test_setti
     assert (test_settings / source.object_key).read_bytes() == content
 
 
+def test_storage_mime_comes_from_the_allowed_extension(
+    client: TestClient, db_session: Session
+) -> None:
+    content = b"notes"
+    upload = init(client, content, filename="notes.md", mime="text/html").json()
+    response = complete(client, upload, put_parts(client, upload, content))
+    assert response.status_code == 200
+    assert response.json()["mime"] == "text/markdown"
+    source = db_session.get(Source, uuid.UUID(upload["source"]["id"]))
+    assert source.mime == "text/markdown"
+
+
+@pytest.mark.parametrize("role", ["analyst", "player"])
+def test_non_coaches_cannot_disable_processing(client_as, role: str) -> None:
+    member = client_as(role)
+    content = f"{role} notes".encode()
+    upload = init(member, content, filename="notes.md").json()
+    parts = put_parts(member, upload, content)
+    rejected = complete(member, upload, parts, process=False)
+    assert rejected.status_code == 403
+    assert complete(member, upload, parts).status_code == 200
+
+
+def test_analyst_duplicate_ownership_uses_user_id(client_as, db_session: Session) -> None:
+    first = client_as("analyst")
+    second = client_as("analyst")
+    content = b"identical analyst notes"
+    upload = init(first, content, filename="notes.md").json()
+    assert complete(first, upload, put_parts(first, upload, content)).status_code == 200
+    source = db_session.get(Source, uuid.UUID(upload["source"]["id"]))
+    assert source.uploaded_by == "Analyst"
+    assert source.uploaded_by_user_id is not None
+
+    duplicate = init(second, content, filename="notes.md")
+    assert duplicate.status_code == 409
+
+
 def test_completing_twice_is_harmless(client: TestClient) -> None:
     upload = init(client, b"video").json()
     parts = put_parts(client, upload, b"video")

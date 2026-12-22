@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { UploadDetailsDialog } from "@/components/shell/ProcessChoiceDialog";
 import { api, ApiError, openProgressStream, type Source, type UploadMetadata } from "@/lib/api";
 import { APP_ROOT } from "@/lib/nav";
-import { useActiveRole } from "@/lib/session";
+import { useMemberRole } from "@/lib/session";
 import {
   acceptFor,
   followProgress,
@@ -70,7 +70,7 @@ function errorMessage(error: unknown): string {
  * until stored or complete. Stored files can be processed later from the tray.
  */
 export function UploadProvider({ children }: { children: React.ReactNode }) {
-  const role = useActiveRole();
+  const role = useMemberRole().uploads;
   const router = useRouter();
   const queryClient = useQueryClient();
   const [rows, setRows] = useState<UploadRow[]>([]);

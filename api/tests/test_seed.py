@@ -81,12 +81,19 @@ def test_seed_keeps_other_teams_and_members(db_session: Session) -> None:
     db_session.add_all(
         [
             m.Opponent(id=uuid.uuid4(), team_id=other.id, name="Team Delta"),
-            m.Membership(id=uuid.uuid4(), user_id=uuid.uuid4(), team_id=other.id, role="coach"),
-            m.Membership(
+            m.TeamMember(
+                id=uuid.uuid4(),
+                user_id=uuid.uuid4(),
+                team_id=other.id,
+                role="head_coach",
+                display_name="Head coach",
+            ),
+            m.TeamMember(
                 id=uuid.uuid4(),
                 user_id=uuid.uuid4(),
                 team_id=DEV_TEAM_ID,
                 role="player",
+                display_name="Jungle player",
                 player_id=stable_id("player", "jungle"),
             ),
         ]
@@ -97,8 +104,8 @@ def test_seed_keeps_other_teams_and_members(db_session: Session) -> None:
     db_session.expire_all()
     opponent = db_session.scalar(select(m.Opponent).where(m.Opponent.team_id == other.id))
     assert opponent is not None and opponent.name == "Team Delta"
-    assert db_session.scalar(select(m.Membership).where(m.Membership.team_id == other.id))
+    assert db_session.scalar(select(m.TeamMember).where(m.TeamMember.team_id == other.id))
     players = db_session.scalars(
-        select(m.Membership).where(m.Membership.team_id == DEV_TEAM_ID, m.Membership.role == "player")
+        select(m.TeamMember).where(m.TeamMember.team_id == DEV_TEAM_ID, m.TeamMember.role == "player")
     ).all()
     assert players and all(p.player_id == stable_id("player", "jungle") for p in players)

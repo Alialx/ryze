@@ -1,8 +1,9 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlparse
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Repo root is two levels above this file: ryze/api/app/config.py -> ryze/
@@ -52,6 +53,18 @@ class Settings(BaseSettings):
 
     # Browser origins allowed to call the API (the Next.js dev server)
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+    # Invite links: the web app's address they open, and the secret that encrypts their tokens
+    # so a head coach can copy the same link again. Set a long random INVITE_SECRET in production.
+    web_base_url: str = "http://localhost:3000"
+    invite_secret: str = "dev-invite-secret-change-me"
+
+    @model_validator(mode="after")
+    def require_private_invite_secret_for_public_web(self) -> "Settings":
+        host = urlparse(self.web_base_url).hostname
+        if host not in {"localhost", "127.0.0.1", "::1"} and self.invite_secret == "dev-invite-secret-change-me":
+            raise ValueError("Set a private INVITE_SECRET when WEB_BASE_URL is not local")
+        return self
 
     @property
     def storage_path(self) -> Path:

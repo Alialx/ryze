@@ -1,35 +1,18 @@
-/** The signed-in user: their Supabase session, access code and active role. */
-import { useSyncExternalStore } from "react";
-
+/** The signed-in user: their Supabase session, access code and team role. */
+import { useMe } from "@/lib/api";
+import { roleAccess, type RoleAccess } from "@/lib/roles";
 import { getSupabase } from "@/lib/supabase";
 
-export type MemberRole = "coach" | "player";
+export { isStaff, type MemberRole } from "@/lib/roles";
 
-const ROLE_KEY = "ryze-role";
 const JOINED_KEY = "ryze-joined";
 const SIGNED_OUT_KEY = "ryze-signed-out";
+// Left by the old role picker; nothing reads it any more.
+const OLD_ROLE_KEY = "ryze-role";
 
-export function getActiveRole(): MemberRole {
-  return localStorage.getItem(ROLE_KEY) === "player" ? "player" : "coach";
-}
-
-const roleListeners = new Set<() => void>();
-
-export function setActiveRole(role: MemberRole): void {
-  localStorage.setItem(ROLE_KEY, role);
-  roleListeners.forEach((listener) => listener());
-}
-
-/** The active role, re-rendering when it changes. */
-export function useActiveRole(): MemberRole {
-  return useSyncExternalStore(
-    (listener) => {
-      roleListeners.add(listener);
-      return () => roleListeners.delete(listener);
-    },
-    getActiveRole,
-    () => "coach",
-  );
+/** The user's role in their team, from their membership. The API decides; this only shapes the page. */
+export function useMemberRole(): RoleAccess {
+  return roleAccess(useMe().data?.role);
 }
 
 /** The current access token, refreshed when needed, or null when signed out. */
@@ -69,11 +52,24 @@ export function takeSignedOutNotice(): string | null {
   return "Your session has ended. Enter your code to open Ryze again.";
 }
 
-/** Signs out of Supabase and forgets the role. Teams and memberships stay in the database. */
+/** Remembers that this browser is in a team, so the access screen can offer to continue. */
+export function markJoined(): void {
+  localStorage.setItem(JOINED_KEY, "1");
+  localStorage.removeItem(OLD_ROLE_KEY);
+}
+
+/** Signs out of Supabase. Teams and memberships stay in the database. */
 export async function signOut(): Promise<void> {
   await getSupabase().auth.signOut().catch((error) => console.error("[ryze] Sign out failed:", error));
-  localStorage.removeItem(ROLE_KEY);
+  localStorage.removeItem(OLD_ROLE_KEY);
   localStorage.removeItem(JOINED_KEY);
+}
+
+/** Signs in anonymously unless this browser already has a session. */
+export async function ensureSession(): Promise<void> {
+  if (await getAccessToken()) return;
+  const { error } = await getSupabase().auth.signInAnonymously();
+  if (error) throw error;
 }
 
 const MESSAGES: Record<string, string> = {
@@ -86,22 +82,22 @@ const FALLBACK = "Something went wrong. Check your connection and try again.";
 /** An error whose message can be shown to the user. */
 export class AccessError extends Error {}
 
-/** Signs in anonymously if needed, then joins the code's team. */
-export async function redeemAccessCode(code: string): Promise<void> {
+/**
+ * What a checked code leads to: create a team, resume this account's unfinished setup,
+ * or open the team this account already belongs to.
+ */
+export type CodeResult = "create" | "setup" | "member";
+
+/** Signs in anonymously if needed, then checks the code. Creating the team comes next. */
+export async function redeemAccessCode(code: string): Promise<CodeResult> {
   let failure: unknown;
   try {
-    const supabase = getSupabase();
-    if (!(await getAccessToken())) {
-      const { error } = await supabase.auth.signInAnonymously();
-      if (error) throw error;
-    }
-    const { data, error } = await supabase.rpc("redeem_access_code", { code });
+    await ensureSession();
+    const { data, error } = await getSupabase().rpc("redeem_access_code", { code });
     if (error) throw error;
-    if (data?.team_id) {
-      // The role picker on the access code screen sets the role next.
-      localStorage.setItem(JOINED_KEY, "1");
-      return;
-    }
+    const status = data?.status;
+    if (status === "member" || status === "setup") markJoined();
+    if (status === "create" || status === "setup" || status === "member") return status;
     failure = data?.error;
   } catch (error) {
     console.error("[ryze] Could not redeem the access code:", error);

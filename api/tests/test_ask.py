@@ -1,13 +1,12 @@
 import uuid
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models as m
 from seed.seed import stable_id
 from tests.conftest import DEV_TEAM_ID
-from tests.test_permissions import PLAYER, player  # noqa: F401  (fixture)
+from tests.test_permissions import player  # noqa: F401  (fixture)
 
 
 def test_ask_returns_the_stub_answer_with_two_citations(client: TestClient) -> None:
@@ -19,7 +18,7 @@ def test_ask_returns_the_stub_answer_with_two_citations(client: TestClient) -> N
 
 
 def test_players_are_only_cited_insights_they_may_see(
-    player: TestClient, db_session: Session  # noqa: F811
+    client: TestClient, player: TestClient, db_session: Session  # noqa: F811
 ) -> None:
     for n in range(3):
         db_session.add(
@@ -29,12 +28,10 @@ def test_players_are_only_cited_insights_they_may_see(
             )
         )
     db_session.commit()
-    coach = player.post("/ask", json={"question": "quokkaword"}).json()
+    coach = client.post("/ask", json={"question": "quokkaword"}).json()
     assert all(c["label"].startswith("Quokkaword") for c in coach["citations"])
-    cited = player.post("/ask", json={"question": "quokkaword"}, headers=PLAYER).json()["citations"]
-    ids = [uuid.UUID(c["insight_id"]) for c in cited]
-    rows = db_session.scalars(select(m.Insight).where(m.Insight.id.in_(ids))).all()
-    assert rows and all(i.visibility == "team" and i.status == "approved" for i in rows)
+    cited = player.post("/ask", json={"question": "quokkaword"}).json()["citations"]
+    assert cited == []
 
 
 def test_empty_questions_are_refused(client: TestClient) -> None:

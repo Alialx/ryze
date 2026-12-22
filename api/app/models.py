@@ -11,6 +11,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CHAR,
     CheckConstraint,
     Date,
     DateTime,
@@ -42,7 +43,7 @@ AUTHORS = ("ai", "human")
 INSIGHT_STATUSES = ("suggested", "approved")
 MARKER_KINDS = ("event", "note")
 VISIBILITIES = ("team", "staff_only")
-MEMBER_ROLES = ("coach", "player")
+MEMBER_ROLES = ("head_coach", "coach", "analyst", "player")
 # Action items double as the Home tasks table. "suggested" is an AI to-do a coach has not
 # approved yet; "dismissed" hides one. Overdue is not stored: due before today, not completed.
 TASK_SOURCES = ("coach", "ai")
@@ -83,6 +84,7 @@ class Team(Base):
 
     id: Mapped[uuid.UUID] = uuid_pk()
     name: Mapped[str] = mapped_column(String(200), nullable=False)
+    logo_url: Mapped[str | None] = mapped_column(Text)
     # The one team that access codes copy for each judge
     is_template: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
@@ -170,6 +172,9 @@ class Source(Base):
         UUID(as_uuid=True), ForeignKey("events.id", ondelete="SET NULL"), index=True
     )
     uploaded_by: Mapped[str | None] = mapped_column(String(200))
+    uploaded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("team_members.user_id", ondelete="SET NULL"), index=True
+    )
     # The player the file is about. Players can upload only files tagged to themselves.
     player_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("players.id", ondelete="SET NULL"), index=True
@@ -317,22 +322,33 @@ class VodDrawing(Base):
 
 
 class AccessCode(Base):
-    """Created and redeemed by SQL functions in the database (migration 0003), not by the API."""
+    """Created and redeemed by SQL functions in the database, not by the API."""
 
     __tablename__ = "access_codes"
 
     id: Mapped[uuid.UUID] = uuid_pk()
     code_hash: Mapped[str] = mapped_column(Text, nullable=False)
     label: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
-    # Empty until the first use, which creates the team
-    team_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("teams.id", ondelete="SET NULL"), index=True
-    )
     uses: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
-    max_uses: Mapped[int] = mapped_column(Integer, nullable=False, default=5, server_default="5")
+    max_uses: Mapped[int | None] = mapped_column(Integer)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     created_at: Mapped[datetime] = created_at_col()
+
+
+class AccessCodeClaim(Base):
+    __tablename__ = "access_code_claims"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    code_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("access_codes.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, unique=True)
+    claimed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    team_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("teams.id", ondelete="CASCADE"), unique=True
+    )
+    redeemed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class RedeemAttempt(Base):
@@ -345,19 +361,45 @@ class RedeemAttempt(Base):
     created_at: Mapped[datetime] = created_at_col()
 
 
-class Membership(Base):
-    __tablename__ = "memberships"
+class TeamMember(Base):
+    __tablename__ = "team_members"
     __table_args__ = (
-        one_of("role", MEMBER_ROLES, "ck_memberships_role"),
-        UniqueConstraint("user_id", "team_id", "role", name="uq_memberships_user_team_role"),
+        one_of("role", MEMBER_ROLES, "ck_team_members_role"),
+        UniqueConstraint("team_id", "user_id", name="uq_team_members_team_user"),
     )
 
     id: Mapped[uuid.UUID] = uuid_pk()
-    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)  # Supabase auth user
     team_id: Mapped[uuid.UUID] = team_fk()
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, unique=True)
     role: Mapped[str] = mapped_column(String(20), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(60), nullable=False)
+    avatar_url: Mapped[str | None] = mapped_column(Text)
     player_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("players.id", ondelete="SET NULL"), index=True
     )
     tour_done: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class TeamInvite(Base):
+    __tablename__ = "team_invites"
+    __table_args__ = (
+        one_of("role", ("coach", "analyst", "player"), "ck_team_invites_role"),
+        Index(
+            "uq_team_invites_active_role",
+            "team_id",
+            "role",
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    team_id: Mapped[uuid.UUID] = team_fk()
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    token_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False, unique=True)
+    token_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     created_at: Mapped[datetime] = created_at_col()

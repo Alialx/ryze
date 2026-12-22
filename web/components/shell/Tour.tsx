@@ -1,16 +1,18 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { ListChecks, MessageCircleQuestionMark, NotebookPen, Rss, Sparkles, Upload, type LucideIcon } from "lucide-react";
+import { Lightbulb, ListChecks, MessageCircleQuestionMark, NotebookPen, Rss, Sparkles, Upload, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { api, queryKeys, useMe } from "@/lib/api";
-import { useActiveRole, type MemberRole } from "@/lib/session";
+import { useMemberRole } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-const CARDS: Record<MemberRole, { icon: LucideIcon; title: string; text: string }[]> = {
+type TourCards = "coach" | "analyst" | "player";
+
+const CARDS: Record<TourCards, { icon: LucideIcon; title: string; text: string }[]> = {
   coach: [
     {
       icon: Upload,
@@ -21,6 +23,23 @@ const CARDS: Record<MemberRole, { icon: LucideIcon; title: string; text: string 
       icon: Sparkles,
       title: "Review what Ryze finds",
       text: "AI suggestions stay grey until you approve them. Mark sensitive notes as staff only.",
+    },
+    {
+      icon: MessageCircleQuestionMark,
+      title: "Ask Ryze",
+      text: "Ask from the bar at the bottom. Answers link to their sources, down to the second of a VOD.",
+    },
+  ],
+  analyst: [
+    {
+      icon: Lightbulb,
+      title: "See what Ryze finds",
+      text: "Every insight from VODs, debriefs and notes, including the ones still waiting for a coach.",
+    },
+    {
+      icon: NotebookPen,
+      title: "Add your notes",
+      text: "Upload voice memos, photos and notes. Coaches review what Ryze finds in them.",
     },
     {
       icon: MessageCircleQuestionMark,
@@ -47,32 +66,24 @@ const CARDS: Record<MemberRole, { icon: LucideIcon; title: string; text: string 
   ],
 };
 
-/** Three cards on the first visit in each role. Dismissing them is remembered by the API. */
+/** Three cards on the first visit, for the member's role. Dismissing them is remembered by the API. */
 export function Tour() {
   const queryClient = useQueryClient();
   const me = useMe();
-  const role = useActiveRole();
-  // Remembered per role, so switching roles still shows the other role's tour once.
-  const [progress, setProgress] = useState<{ role: MemberRole; step: number; closed: boolean }>({
-    role,
-    step: 0,
-    closed: false,
-  });
-  const current = progress.role === role ? progress : { role, step: 0, closed: false };
-  const step = current.step;
-  const setStep = (next: number) => setProgress({ ...current, step: next });
-  const membership = me.data?.roles.find((r) => r.role === role);
-  const open = !current.closed && membership !== undefined && !membership.tour_done;
+  const { role, manage } = useMemberRole();
+  const [step, setStep] = useState(0);
+  const [closed, setClosed] = useState(false);
+  const open = !closed && me.data !== undefined && !me.data.tour_done;
 
   function finish() {
-    setProgress({ ...current, closed: true });
-    api.finishTour(role).then(
+    setClosed(true);
+    api.finishTour().then(
       (next) => queryClient.setQueryData(queryKeys.me, next),
       (error) => console.error("[ryze] Could not save the tour:", error),
     );
   }
 
-  const cards = CARDS[role];
+  const cards = CARDS[manage ? "coach" : role === "analyst" ? "analyst" : "player"];
   const card = cards[step];
   const Icon = card.icon;
   const last = step === cards.length - 1;

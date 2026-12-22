@@ -53,13 +53,17 @@ def other(client: TestClient, db_session: Session) -> TestClient:
         [
             m.Player(id=uuid.uuid4(), team_id=team_id, ign="Other Mid", role="mid"),
             m.Opponent(id=uuid.uuid4(), team_id=team_id, name="Team Delta"),
-            m.Membership(id=uuid.uuid4(), user_id=user_id, team_id=team_id, role="coach"),
+            m.TeamMember(
+                id=uuid.uuid4(),
+                user_id=user_id,
+                team_id=team_id,
+                role="head_coach",
+                display_name="Head coach",
+            ),
         ]
     )
     db_session.commit()
-    second = TestClient(
-        app, headers={"X-Ryze-Role": "coach", "Authorization": f"Bearer {make_token(user_id)}"}
-    )
+    second = TestClient(app, headers={"Authorization": f"Bearer {make_token(user_id)}"})
     # The first client keeps its fixed user; this one goes through the real token check.
     dev_user = app.dependency_overrides[auth.current_user_id]
     app.dependency_overrides[auth.current_user_id] = pick_user(dev_user)
@@ -68,6 +72,8 @@ def other(client: TestClient, db_session: Session) -> TestClient:
 
 def pick_user(dev_user):
     def user(authorization: str | None = Header(default=None)) -> uuid.UUID:
+        if authorization and authorization.startswith("Bearer test-"):
+            return dev_user(authorization)
         return auth.current_user_id(authorization) if authorization else dev_user()
 
     return user
@@ -132,11 +138,12 @@ def test_failed_retry_keeps_shared_template_files(
     assert shared.read_bytes() == b"shared"
 
 
-def test_role_must_be_one_you_have(other: TestClient) -> None:
-    assert other.get("/players", headers={"X-Ryze-Role": "player"}).status_code == 403
-    assert other.get("/players", headers={"X-Ryze-Role": "admin"}).status_code == 403
-    del other.headers["X-Ryze-Role"]
-    assert other.get("/players").status_code == 403
+def test_role_header_cannot_change_the_server_membership(other: TestClient) -> None:
+    for role in (None, "player", "admin"):
+        headers = {"X-Ryze-Role": role} if role else None
+        response = other.get("/players", headers=headers)
+        assert response.status_code == 200
+        assert [player["ign"] for player in response.json()] == ["Other Mid"]
 
 
 def test_signed_in_without_a_team(db_session: Session) -> None:

@@ -7,7 +7,7 @@ from app import models as m
 from seed.seed import stable_id
 from tests.conftest import DEV_TEAM_ID
 from tests.test_pipeline import upload
-from tests.test_permissions import JUNGLE, PLAYER, player  # noqa: F401  (fixture)
+from tests.test_permissions import player  # noqa: F401  (fixture)
 
 
 def test_search_finds_players_opponents_files_and_insights(client: TestClient) -> None:
@@ -35,25 +35,51 @@ def test_search_matches_source_title_and_returns_it_as_the_label(
         assert files[0]["title"] == "Finals review"
 
 
+def test_analysts_can_search_staff_insights(client_as, db_session: Session) -> None:
+    db_session.add(
+        m.Insight(
+            id=uuid.uuid4(),
+            team_id=DEV_TEAM_ID,
+            source_id=stable_id("source", "vod_alpha_g2"),
+            text="Analyst-only scouting note",
+            status="suggested",
+            visibility="staff_only",
+        )
+    )
+    db_session.commit()
+    analyst = client_as("analyst")
+    insights = analyst.get("/search", params={"q": "Analyst-only"}).json()["insights"]
+    assert [insight["text"] for insight in insights] == ["Analyst-only scouting note"]
+
+
 def test_wildcards_are_taken_literally(client: TestClient) -> None:
     body = client.get("/search", params={"q": "%"}).json()
     assert body == {"players": [], "opponents": [], "sources": [], "insights": []}
 
 
-def test_players_never_find_hidden_insights_or_others_files(
+def test_players_only_find_approved_team_insights_and_their_files(
     player: TestClient, db_session: Session  # noqa: F811
 ) -> None:
-    db_session.add(
-        m.Insight(
-            id=uuid.uuid4(), team_id=DEV_TEAM_ID, source_id=stable_id("source", "vod_alpha_g2"),
-            text="Zebracode staff note", status="approved", visibility="staff_only",
-        )
+    db_session.add_all(
+        [
+            m.Insight(
+                id=uuid.uuid4(), team_id=DEV_TEAM_ID, source_id=stable_id("source", "vod_alpha_g2"),
+                text="Zebracode approved team note", status="approved", visibility="team",
+            ),
+            m.Insight(
+                id=uuid.uuid4(), team_id=DEV_TEAM_ID, source_id=stable_id("source", "vod_alpha_g2"),
+                text="Zebracode staff note", status="approved", visibility="staff_only",
+            ),
+            m.Insight(
+                id=uuid.uuid4(), team_id=DEV_TEAM_ID, source_id=stable_id("source", "vod_alpha_g2"),
+                text="Zebracode unapproved note", status="suggested", visibility="team",
+            ),
+        ]
     )
     db_session.commit()
-    assert player.get("/search", params={"q": "zebracode"}).json()["insights"]
-    as_player = player.get("/search", params={"q": "zebracode"}, headers=PLAYER).json()
-    assert as_player["insights"] == []
-    assert player.get("/search", params={"q": "alpha"}, headers=PLAYER).json()["sources"] == []
+    insights = player.get("/search", params={"q": "zebracode"}).json()["insights"]
+    assert [insight["text"] for insight in insights] == ["Zebracode approved team note"]
+    assert player.get("/search", params={"q": "alpha"}).json()["sources"] == []
 
 
 def test_search_stays_in_the_team(client: TestClient, db_session: Session) -> None:

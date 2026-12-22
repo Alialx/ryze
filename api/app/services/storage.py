@@ -118,7 +118,8 @@ class LocalStorage(Storage):
     """Objects are files under STORAGE_DIR; unfinished parts live in .uploads/."""
 
     name = "local"
-    PREFIXES = ("sources", "vods", "template")  # template/ holds the template team's shared media
+    # template/ holds the template team's shared media; teams/ and avatars/ hold logos and pictures
+    PREFIXES = ("sources", "vods", "template", "teams", "avatars")
 
     def __init__(self, root: Path) -> None:
         self.root = root.resolve()

@@ -4,7 +4,6 @@ import { useSyncExternalStore } from "react";
 
 import { useHomeStats, useMe } from "@/lib/api";
 import { summaryLine, timeOfDay } from "@/lib/home";
-import { useActiveRole } from "@/lib/session";
 
 /**
  * The viewer's hour, read only in the browser. The prerendered page can't know the
@@ -18,14 +17,12 @@ function useHour(): number | null {
   );
 }
 
-/** "Good morning, Coach" (or the player's name), and a line of real counts. */
+/** "Good morning, Sam" with the member's display name, and a line of real counts. */
 export function HomeGreeting() {
-  const role = useActiveRole();
   const me = useMe();
   const stats = useHomeStats();
   const hour = useHour();
-  const player = me.data?.roles.find((r) => r.role === "player")?.player;
-  const name = role === "player" ? (player?.ign ?? "there") : "Coach";
+  const name = me.data?.display_name || "there";
   const summary = stats.data ? summaryLine(stats.data.counts) : "";
 
   return (

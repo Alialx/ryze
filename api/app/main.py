@@ -9,7 +9,22 @@ from fastapi.responses import JSONResponse
 from app.auth import current_member, current_user_id
 from app.config import get_settings
 from app.pipeline.runner import fail_interrupted, open_session
-from app.routers import ask, events, home, me, opponents, players, search, sources, storage, tasks, uploads, vods
+from app.routers import (
+    ask,
+    events,
+    home,
+    invites,
+    me,
+    opponents,
+    players,
+    search,
+    sources,
+    storage,
+    tasks,
+    teams,
+    uploads,
+    vods,
+)
 from app.services.storage import InvalidPartsError, StorageError
 
 logger = logging.getLogger(__name__)
@@ -40,7 +55,7 @@ app.add_middleware(
     expose_headers=["ETag"],  # the browser reads each uploaded part's ETag
 )
 
-# Everything needs a signed-in team member, except /health and the two local file routes,
+# Everything needs a signed-in team member, except /health, invite links and the local file routes,
 # which check a signed URL because video tags and direct uploads cannot send headers.
 for router in (
     players.router,
@@ -57,8 +72,12 @@ for router in (
     tasks.router,
 ):
     app.include_router(router, dependencies=[Depends(current_member)])
-# /me works before a role is chosen, so it needs a signed-in user but no role.
+# /me and /teams need a signed-in user; creating a team needs no membership yet, and the
+# member and invite routes check membership and abilities themselves.
 app.include_router(me.router, dependencies=[Depends(current_user_id)])
+app.include_router(teams.router, dependencies=[Depends(current_user_id)])
+# Invite links: the preview is public and redeeming checks sign-in itself.
+app.include_router(invites.router)
 app.include_router(uploads.signed_router)
 app.include_router(storage.signed_router)
 

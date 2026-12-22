@@ -3,14 +3,17 @@
 A stage raises PipelineError with a message people can read when a file can't be processed.
 """
 
+import csv
 import re
 import shutil
 import subprocess
+import zipfile
 from dataclasses import dataclass, field
 from math import ceil
 from pathlib import Path
 
 import pandas as pd
+from openpyxl import load_workbook
 from pypdf import PdfReader
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -24,6 +27,15 @@ from app.services.storage import get_storage, review_key, thumbs_key
 from app.services.transcriber import get_transcriber
 
 MAX_SHEET_ROWS = 200
+MAX_SHEET_COLUMNS = 50
+MAX_SHEETS = 20
+MAX_DOCUMENT_BYTES = 20 * 1024 * 1024
+MAX_EXTRACTED_TEXT_CHARS = 1_000_000
+MAX_CSV_HEADER_BYTES = 64 * 1024
+MAX_XLSX_ENTRIES = 512
+MAX_XLSX_UNCOMPRESSED_BYTES = 64 * 1024 * 1024
+MAX_XLSX_ENTRY_BYTES = 16 * 1024 * 1024
+MAX_PDF_PAGES = 100
 THUMB_EVERY_SECONDS = 30
 THUMB_COLUMNS = 10
 FFMPEG_TIMEOUT = 60 * 60  # an hour, for long VODs
@@ -207,6 +219,69 @@ def _read_text(path: Path) -> str:
         return raw.decode("cp1252", errors="replace")
 
 
+def _read_csv(path: Path) -> pd.DataFrame:
+    """Check the header before pandas loads a bounded number of rows and columns."""
+    with path.open("r", encoding="utf-8-sig", errors="replace", newline="") as file:
+        header_line = file.readline(MAX_CSV_HEADER_BYTES + 1)
+    if len(header_line) > MAX_CSV_HEADER_BYTES:
+        raise PipelineError("This spreadsheet has an oversized header.")
+    try:
+        header = next(csv.reader([header_line]))
+    except csv.Error as error:
+        raise PipelineError("This spreadsheet has an invalid header.") from error
+    if not header or len(header) > MAX_SHEET_COLUMNS:
+        raise PipelineError(f"Spreadsheets can have up to {MAX_SHEET_COLUMNS} columns.")
+    return pd.read_csv(
+        path,
+        encoding="utf-8-sig",
+        encoding_errors="replace",
+        nrows=MAX_SHEET_ROWS,
+        usecols=range(len(header)),
+    )
+
+
+def _check_xlsx_archive(path: Path) -> None:
+    """Reject archives with too many entries or excessive expanded size before parsing."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            entries = archive.infolist()
+            expanded = sum(entry.file_size for entry in entries)
+            if len(entries) > MAX_XLSX_ENTRIES or expanded > MAX_XLSX_UNCOMPRESSED_BYTES:
+                raise PipelineError("This spreadsheet is too large or complex to process.")
+            if any(entry.file_size > MAX_XLSX_ENTRY_BYTES for entry in entries):
+                raise PipelineError("This spreadsheet is too large or complex to process.")
+    except (zipfile.BadZipFile, OSError) as error:
+        raise PipelineError("This spreadsheet is damaged or incomplete.") from error
+
+
+def _read_xlsx(path: Path) -> dict[str, pd.DataFrame]:
+    _check_xlsx_archive(path)
+    try:
+        workbook = load_workbook(path, read_only=True, data_only=True, keep_links=False)
+    except Exception as error:
+        raise PipelineError("This spreadsheet is damaged or incomplete.") from error
+
+    try:
+        if len(workbook.worksheets) > MAX_SHEETS:
+            raise PipelineError(f"Spreadsheets can have up to {MAX_SHEETS} sheets.")
+        frames: dict[str, pd.DataFrame] = {}
+        for sheet in workbook.worksheets:
+            rows = list(
+                sheet.iter_rows(
+                    max_row=MAX_SHEET_ROWS + 1,
+                    max_col=MAX_SHEET_COLUMNS,
+                    values_only=True,
+                )
+            )
+            if not rows:
+                continue
+            header = [value if value is not None else f"Column {index + 1}" for index, value in enumerate(rows[0])]
+            frames[sheet.title] = pd.DataFrame(rows[1:], columns=header)
+        return frames
+    finally:
+        workbook.close()
+
+
 def _sheet_text(frames: dict[str, pd.DataFrame]) -> str:
     """Each row as a sentence of "column: value" pairs, so it reads like notes."""
     lines = []
@@ -227,14 +302,26 @@ def extract(job: Job) -> None:
     assert job.original is not None
     kind = job.source.kind
     try:
+        if job.original.stat().st_size > MAX_DOCUMENT_BYTES:
+            raise PipelineError("This document is too large to process.")
         if kind == "pdf":
             reader = PdfReader(job.original)
-            job.text = "\n".join(page.extract_text() or "" for page in reader.pages)
+            if len(reader.pages) > MAX_PDF_PAGES:
+                raise PipelineError(f"PDFs can have up to {MAX_PDF_PAGES} pages.")
+            pages = []
+            text_size = 0
+            for page in reader.pages:
+                page_text = page.extract_text() or ""
+                text_size += len(page_text)
+                if text_size > MAX_EXTRACTED_TEXT_CHARS:
+                    raise PipelineError("This file contains too much text to process.")
+                pages.append(page_text)
+            job.text = "\n".join(pages)
         elif kind == "sheet":
             if job.ext == "csv":
-                frames = {"Sheet": pd.read_csv(job.original, encoding_errors="replace")}
+                frames = {"Sheet": _read_csv(job.original)}
             else:
-                frames = pd.read_excel(job.original, sheet_name=None)
+                frames = _read_xlsx(job.original)
             job.text = _sheet_text(frames)
         elif kind == "note":
             job.text = _read_text(job.original)
@@ -245,6 +332,8 @@ def extract(job: Job) -> None:
     except Exception as error:
         raise PipelineError(f"Ryze couldn't read this .{job.ext} file. It may be damaged.") from error
     job.text = job.text.strip()
+    if len(job.text) > MAX_EXTRACTED_TEXT_CHARS:
+        raise PipelineError("This file contains too much text to process.")
     if not job.text:
         raise PipelineError("Ryze found no text in this file.")
 

@@ -119,19 +119,55 @@ class StorageUsageOut(BaseModel):
     warning: bool
 
 
-class MeRoleOut(BaseModel):
-    role: Literal["coach", "player"]
-    player: PlayerOut | None  # who they are, in the player role
-    tour_done: bool
+MemberRole = Literal["head_coach", "coach", "analyst", "player"]
+
+
+class TeamOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    logo_url: str | None  # a signed URL, or empty for the initials fallback
 
 
 class MeOut(BaseModel):
+    user_id: uuid.UUID
+    team: TeamOut
+    role: MemberRole
+    display_name: str
+    avatar_url: str | None
+    player: PlayerOut | None  # players' roster entry
+    tour_done: bool
+
+
+class MemberOut(BaseModel):
+    user_id: uuid.UUID
+    display_name: str
+    avatar_url: str | None
+    role: MemberRole
+
+
+class MemberRoleIn(BaseModel):
+    role: MemberRole
+
+
+class InviteOut(BaseModel):
+    role: Literal["coach", "analyst", "player"]
+    url: str
+    expires_at: datetime
+
+
+class InvitePlayerOut(BaseModel):
+    id: uuid.UUID
+    ign: str
+    role: str
+    taken: bool  # already linked to a member
+
+
+class InvitePreviewOut(BaseModel):
     team_name: str
-    roles: list[MeRoleOut]
-
-
-class TourDoneIn(BaseModel):
-    role: Literal["coach", "player"]
+    logo_url: str | None
+    role: Literal["coach", "analyst", "player"]
+    players: list[InvitePlayerOut] | None  # player links only
+    already_member: bool  # the caller is signed in and already in this team
 
 
 class SearchSourceOut(BaseModel):

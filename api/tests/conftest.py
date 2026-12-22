@@ -1,17 +1,18 @@
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+from fastapi import Header
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.auth import current_user_id
+from app.auth import current_user_id, optional_user_id
 from app.config import get_settings
 from app.db import get_db, get_engine
 from app.main import app
-from app.models import Membership
+from app.models import MEMBER_ROLES, TeamMember
 from app.pipeline import runner
 from seed.seed import seed, stable_id
 
@@ -52,21 +53,57 @@ def db_session() -> Iterator[Session]:
 
 
 @pytest.fixture
-def client(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
-    """A coach of the dev team, using the rolled-back test session with seed data loaded."""
+def client_as(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[str], TestClient]]:
+    """Create a test client whose server-side membership has the requested role."""
     seed(db_session)
-    user_id = uuid.uuid4()
-    db_session.add(Membership(id=uuid.uuid4(), user_id=user_id, team_id=DEV_TEAM_ID, role="coach"))
-    db_session.commit()
-    app.dependency_overrides[current_user_id] = lambda: user_id
     app.dependency_overrides[get_db] = lambda: db_session
+
+    def test_user_id(authorization: str | None = Header(default=None)) -> uuid.UUID:
+        return uuid.UUID((authorization or "").removeprefix("Bearer test-"))
+
+    app.dependency_overrides[current_user_id] = test_user_id
+
+    def test_optional_user_id(authorization: str | None = Header(default=None)) -> uuid.UUID | None:
+        return test_user_id(authorization) if authorization else None
+
+    app.dependency_overrides[optional_user_id] = test_optional_user_id
 
     @contextmanager
     def test_session() -> Iterator[Session]:
         yield db_session  # the pipeline shares the rolled-back session; it isn't closed
 
     monkeypatch.setattr(runner, "open_session", test_session)
+
+    def make_client(role: str) -> TestClient:
+        if role not in MEMBER_ROLES:
+            raise ValueError(f"Unknown member role: {role}")
+        user_id = uuid.uuid4()
+        db_session.add(
+            TeamMember(
+                id=uuid.uuid4(),
+                user_id=user_id,
+                team_id=DEV_TEAM_ID,
+                role=role,
+                display_name={
+                    "head_coach": "Head coach",
+                    "coach": "Coach",
+                    "analyst": "Analyst",
+                    "player": "Player Jungle",
+                }[role],
+                avatar_url="/avatars/a1.svg",
+                player_id=stable_id("player", "jungle") if role == "player" else None,
+            )
+        )
+        db_session.commit()
+        return TestClient(app, headers={"Authorization": f"Bearer test-{user_id}"})
+
     try:
-        yield TestClient(app, headers={"X-Ryze-Role": "coach"})
+        yield make_client
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def client(client_as) -> TestClient:
+    """A head coach of the dev team, using the rolled-back test session."""
+    return client_as("head_coach")

@@ -6,10 +6,12 @@ import subprocess
 import tempfile
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
+from PIL import Image as PILImage
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -18,7 +20,7 @@ from app.pipeline import runner, stages
 from app.pipeline.progress import broker
 from app.routers.uploads import team_upload_bytes
 from tests.conftest import DEV_TEAM_ID
-from tests.test_permissions import JUNGLE, PLAYER, player  # noqa: F401  (fixture)
+from tests.test_permissions import JUNGLE, player  # noqa: F401  (fixture)
 from tests.test_uploads import init, put_parts
 
 NOTE = b"Ori was strong in lane. Team Alpha invaded early without wards.\nWe threw barron at 31 minutes, call it earlier."
@@ -58,16 +60,17 @@ def xlsx() -> bytes:
     return out.getvalue()
 
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+png_buffer = io.BytesIO()
+PILImage.new("RGB", (2, 2), (90, 85, 237)).save(png_buffer, format="PNG")
+PNG = png_buffer.getvalue()
 
 
-def upload(client: TestClient, content: bytes, filename: str, mime: str = "", process: bool = True, headers=None):
+def upload(client: TestClient, content: bytes, filename: str, mime: str = "", process: bool = True):
     """Upload a file in full and return the response from /uploads/complete."""
     response = client.post(
         "/uploads/init",
         json={"filename": filename, "size_bytes": len(content), "mime": mime,
               "quick_hash": init.__globals__["quick_hash"](content)},
-        headers=headers,
     )
     assert response.status_code == 200, response.text
     body = response.json()
@@ -75,7 +78,6 @@ def upload(client: TestClient, content: bytes, filename: str, mime: str = "", pr
     return client.post(
         "/uploads/complete",
         json={"source_id": body["source"]["id"], "parts": parts, "process": process},
-        headers=headers,
     )
 
 
@@ -155,26 +157,35 @@ def test_store_only_keeps_the_file_and_can_be_processed_later(client: TestClient
 
 
 def test_players_store_and_process_their_own_notes(
-    player: TestClient, db_session: Session  # noqa: F811
+    client: TestClient, player: TestClient, db_session: Session  # noqa: F811
 ) -> None:
-    stored = upload(player, NOTE, "mine.md", process=False, headers=PLAYER)
-    assert stored.status_code == 200, stored.text
-    source_id = stored.json()["id"]
-    assert stored.json()["status"] == "stored"
-    assert insights_of(db_session, source_id) == []
-
-    processed = player.post(f"/sources/{source_id}/process", headers=PLAYER)
-    assert processed.status_code == 202, processed.text
+    upload_body = init(player, NOTE, filename="mine.md").json()
+    parts = put_parts(player, upload_body, NOTE)
+    rejected = player.post(
+        "/uploads/complete",
+        json={"source_id": upload_body["source"]["id"], "parts": parts, "process": False},
+    )
+    assert rejected.status_code == 403
+    processed = player.post(
+        "/uploads/complete",
+        json={"source_id": upload_body["source"]["id"], "parts": parts, "process": True},
+    )
+    assert processed.status_code == 200
+    source_id = processed.json()["id"]
+    assert processed.json()["status"] == "queued"
     assert source_row(db_session, source_id).status == "ready"
     cards = insights_of(db_session, source_id)
     assert cards and all(card.player_ids[0] == JUNGLE for card in cards)
     # Suggested cards stay hidden from players until a coach approves them.
-    assert player.get(f"/sources/{source_id}", headers=PLAYER).json()["insights"] == []
+    assert player.get(f"/sources/{source_id}").json()["insights"] == []
+    for card in cards:
+        card.status = "approved"
+    db_session.commit()
     assert len(player.get(f"/sources/{source_id}").json()["insights"]) == 3
-    assert player.post(f"/sources/{source_id}/process", headers=PLAYER).status_code == 409
+    assert player.post(f"/sources/{source_id}/process").status_code == 409
 
-    coach_source = upload(player, NOTE + b" Coach.", "coach.md").json()["id"]
-    assert player.post(f"/sources/{coach_source}/process", headers=PLAYER).status_code == 404
+    coach_source = upload(client, NOTE + b" Head coach.", "coach.md").json()["id"]
+    assert player.post(f"/sources/{coach_source}/process").status_code == 404
 
 
 def test_a_damaged_file_fails_clearly_and_leaves_no_temp_files(
@@ -192,13 +203,79 @@ def test_a_damaged_file_fails_clearly_and_leaves_no_temp_files(
     broken = upload(client, b"PK\x03\x04" + b"broken" * 20, "broken.xlsx").json()["id"]
     source = source_row(db_session, broken)
     assert (source.status, source.stage) == ("failed", "extract")
-    assert source.error == "Ryze couldn't read this .xlsx file. It may be damaged."
+    assert source.error == "This spreadsheet is damaged or incomplete."
     assert list(temp.iterdir()) == []
 
     # The original stays, so it still counts toward storage and can be tried again.
     assert team_upload_bytes(db_session, DEV_TEAM_ID, None) >= source.size_bytes
     assert client.post(f"/sources/{broken}/process").status_code == 202
     assert source_row(db_session, broken).status == "failed"
+
+
+def extraction_job(path: Path, kind: str, filename: str) -> stages.Job:
+    return stages.Job(
+        db=None,
+        source=SimpleNamespace(kind=kind, filename=filename),
+        workdir=path.parent,
+        glossary={},
+        context=None,
+        original=path,
+    )
+
+
+def test_csv_extraction_bounds_rows_and_columns(tmp_path: Path) -> None:
+    rows = "\n".join(f"entry-{index}" for index in range(stages.MAX_SHEET_ROWS + 5))
+    path = tmp_path / "rows.csv"
+    path.write_text(f"Notes\n{rows}", encoding="utf-8")
+    job = extraction_job(path, "sheet", path.name)
+    stages.extract(job)
+    assert f"entry-{stages.MAX_SHEET_ROWS - 1}" in job.text
+    assert f"entry-{stages.MAX_SHEET_ROWS}" not in job.text
+
+    columns = ",".join(f"column-{index}" for index in range(stages.MAX_SHEET_COLUMNS + 1))
+    path.write_text(f"{columns}\n{columns}", encoding="utf-8")
+    with pytest.raises(stages.PipelineError, match="up to 50 columns"):
+        stages.extract(extraction_job(path, "sheet", path.name))
+
+
+def test_xlsx_expansion_is_checked_before_workbook_loading(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "large.xlsx"
+    path.write_bytes(b"not parsed by openpyxl")
+
+    class Archive:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def infolist(self):
+            return [SimpleNamespace(file_size=stages.MAX_XLSX_UNCOMPRESSED_BYTES + 1)]
+
+    monkeypatch.setattr(stages.zipfile, "ZipFile", lambda _path: Archive())
+    with pytest.raises(stages.PipelineError, match="too large or complex"):
+        stages.extract(extraction_job(path, "sheet", path.name))
+
+
+def test_pdf_page_count_and_text_size_are_bounded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pdf = tmp_path / "many.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    monkeypatch.setattr(
+        stages,
+        "PdfReader",
+        lambda _path: SimpleNamespace(pages=[None] * (stages.MAX_PDF_PAGES + 1)),
+    )
+    with pytest.raises(stages.PipelineError, match="up to 100 pages"):
+        stages.extract(extraction_job(pdf, "pdf", pdf.name))
+
+    note = tmp_path / "long.txt"
+    note.write_text("x" * (stages.MAX_EXTRACTED_TEXT_CHARS + 1), encoding="utf-8")
+    with pytest.raises(stages.PipelineError, match="too much text"):
+        stages.extract(extraction_job(note, "note", note.name))
 
 
 def test_unexpected_errors_get_a_generic_message(

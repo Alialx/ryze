@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.auth import CurrentMember, Member
 from app.db import get_db
 from app.models import SOURCE_KINDS, SOURCE_STATUSES, Insight, Source, Transcript
-from app.permissions import visible_insights
+from app.permissions import can, visible_insights
 from app.pipeline.progress import broker
 from app.pipeline.runner import progress_event, run_pipeline
 from app.schemas import SourceDetailOut, SourceOut
@@ -32,7 +32,7 @@ RECHECK_SECONDS = 3.0
 def visible_sources(member: Member):
     """Sources this member may open. Players reach only the files tagged to them."""
     statement = select(Source).where(Source.team_id == member.team_id)
-    if member.role != "coach":
+    if not can(member, "view_staff_insights"):
         statement = statement.where(Source.player_id == member.player_id)
     return statement
 
@@ -91,7 +91,9 @@ def process_source(
 ) -> Source:
     """Process a stored file, or try a failed one again."""
     source = db.scalar(visible_sources(member).where(Source.id == source_id).with_for_update())
-    if source is None:
+    if source is None or (
+        can(member, "view_staff_insights") and not can(member, "manage_content")
+    ):
         raise HTTPException(404, "File not found")
     if source.status in ("queued", "processing"):
         return source
