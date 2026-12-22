@@ -104,7 +104,13 @@ def test_preview_works_signed_out_and_lists_the_roster_for_players(
 def test_unknown_and_expired_links(db_session: Session, client: TestClient) -> None:
     assert client.get("/invites/not-a-real-token").status_code == 404
     token = token_of(links(client)["analyst"])
-    invite = db_session.scalar(select(m.TeamInvite).where(m.TeamInvite.role == "analyst", m.TeamInvite.revoked_at.is_(None)))
+    invite = db_session.scalar(
+        select(m.TeamInvite).where(
+            m.TeamInvite.team_id == DEV_TEAM_ID,
+            m.TeamInvite.role == "analyst",
+            m.TeamInvite.revoked_at.is_(None),
+        )
+    )
     invite.expires_at = datetime.now(UTC) - timedelta(minutes=1)
     db_session.commit()
     assert client.get(f"/invites/{token}").status_code == 410

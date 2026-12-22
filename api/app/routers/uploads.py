@@ -52,7 +52,7 @@ def get_source_locked(db: Session, source_id: uuid.UUID, member: Member) -> Sour
     statement = select(Source).where(Source.id == source_id, Source.team_id == member.team_id)
     if not can(member, "manage_content"):
         if can(member, "view_staff_insights"):
-            statement = statement.where(Source.uploaded_by == member.display_name)
+            statement = statement.where(Source.uploaded_by_user_id == member.user_id)
         else:
             statement = statement.where(Source.player_id == member.player_id)
     source = db.scalar(statement.with_for_update())
@@ -121,7 +121,8 @@ def init_upload(
             415, f"Ryze can't read .{ext} files" if ext else "The file has no extension"
         )
     kind, default_mime = FILE_TYPES[ext]
-    mime = payload.mime or default_mime
+    # Do not let a caller choose what content type the storage provider serves.
+    mime = default_mime
     player_id = upload_player_id(member, kind, payload.player_id)
     if player_id is not None and db.scalar(
         select(Player.id).where(Player.id == player_id, Player.team_id == member.team_id)
@@ -135,7 +136,7 @@ def init_upload(
     )
     if source is not None and not can(member, "manage_content"):
         if can(member, "view_staff_insights"):
-            if source.uploaded_by != member.display_name:
+            if source.uploaded_by_user_id != member.user_id:
                 raise HTTPException(409, "This file belongs to another member")
         elif source.player_id != member.player_id:
             raise HTTPException(409, "This file belongs to another member")
@@ -174,6 +175,7 @@ def init_upload(
     source.duration_seconds = None
     source.upload_id = upload_id
     source.player_id = player_id
+    source.uploaded_by_user_id = member.user_id
     if can(member, "manage_content"):
         source.uploaded_by = "Coach"
     elif can(member, "view_staff_insights"):
@@ -213,6 +215,8 @@ def complete_upload(
     db: Session = Depends(get_db),
 ) -> Source:
     source = get_source_locked(db, payload.source_id, member)
+    if not payload.process and not can(member, "manage_content"):
+        raise HTTPException(403, "Only coaches can store files without processing")
     if source.status in ("queued", "processing", "ready", "stored"):
         return source  # a repeated request after the first one succeeded
     if source.status != "uploading" or not source.upload_id:

@@ -3,7 +3,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -44,6 +44,7 @@ def me_out(db: Session, member: TeamMember) -> MeOut:
     team = db.get(Team, member.team_id)
     player = db.get(Player, member.player_id) if member.player_id else None
     return MeOut(
+        user_id=member.user_id,
         team=TeamOut(id=team.id, name=team.name, logo_url=image_url(team.logo_url)),
         role=member.role,
         display_name=member.display_name,
@@ -61,12 +62,16 @@ def get_me(user_id: UserId, db: Session = Depends(get_db)) -> MeOut:
 @router.patch("/profile", response_model=MeOut)
 async def update_profile(
     user_id: UserId,
+    request: Request,
     display_name: Annotated[str | None, Form()] = None,
     avatar_path: Annotated[str | None, Form()] = None,
     avatar_file: UploadFile | None = None,
     db: Session = Depends(get_db),
 ) -> MeOut:
     """Change the display name and picture: an uploaded file, or a placeholder's path."""
+    form = await request.form()
+    if "display_name" in form and not str(form.get("display_name") or "").strip():
+        raise HTTPException(422, f"Display name must be 1 to {DISPLAY_NAME_MAX} characters")
     member = team_member(db, user_id)
     if avatar_file is not None and avatar_path is not None:
         raise HTTPException(422, "Upload a picture or choose a placeholder, not both")

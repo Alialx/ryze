@@ -129,6 +129,7 @@ class TeamOut(BaseModel):
 
 
 class MeOut(BaseModel):
+    user_id: uuid.UUID
     team: TeamOut
     role: MemberRole
     display_name: str

@@ -2,10 +2,12 @@
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from io import BytesIO
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image as PILImage
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
@@ -14,7 +16,9 @@ from app.main import app
 from app.services.images import MAX_IMAGE_BYTES
 from tests.conftest import DEV_TEAM_ID
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+png_buffer = BytesIO()
+PILImage.new("RGB", (2, 2), (90, 85, 237)).save(png_buffer, format="PNG")
+PNG = png_buffer.getvalue()
 
 
 def client_for(user_id: uuid.UUID) -> TestClient:
@@ -31,16 +35,29 @@ def newcomer(db_session: Session, client_as) -> tuple[uuid.UUID, TestClient]:
     return user_id, client_for(user_id)
 
 
-def claim(db: Session, user_id: uuid.UUID, minutes_ago: int = 1) -> m.AccessCode:
+def claim(
+    db: Session,
+    user_id: uuid.UUID,
+    minutes_ago: int = 1,
+    teams_per_code: int | None = None,
+) -> m.AccessCode:
     code = m.AccessCode(
         id=uuid.uuid4(),
         code_hash="not-used-here",
         label=f"T{uuid.uuid4().hex[:8]}",
-        claimed_by=user_id,
-        claimed_at=datetime.now(UTC) - timedelta(minutes=minutes_ago),
+        max_uses=teams_per_code,
         expires_at=datetime.now(UTC) + timedelta(days=1),
     )
     db.add(code)
+    db.flush()
+    db.add(
+        m.AccessCodeClaim(
+            id=uuid.uuid4(),
+            code_id=code.id,
+            user_id=user_id,
+            claimed_at=datetime.now(UTC) - timedelta(minutes=minutes_ago),
+        )
+    )
     db.commit()
     return code
 
@@ -81,13 +98,57 @@ def test_creating_a_team_copies_the_template_and_makes_a_head_coach(
     )
     assert copied == template_players > 0
     db_session.refresh(code)
-    assert (code.team_id, code.uses) == (team_id, 1)
+    access_claim = db_session.scalar(select(m.AccessCodeClaim).where(m.AccessCodeClaim.user_id == user_id))
+    assert access_claim.team_id == team_id and access_claim.redeemed_at is None
+    assert code.uses == 0
     member = db_session.scalar(select(m.TeamMember).where(m.TeamMember.user_id == user_id))
     assert (member.team_id, member.role, member.player_id) == (team_id, "head_coach", None)
 
     # The new head coach now works in their own team.
     assert client.get("/me").json()["team"]["id"] == str(team_id)
     assert client.post("/teams", data={"name": "Another"}).status_code == 409
+
+
+def test_finishing_a_team_counts_the_code_once(db_session: Session, newcomer) -> None:
+    user_id, client = newcomer
+    code = claim(db_session, user_id)
+    team_id = client.post("/teams", data={"name": "Night Owls"}).json()["team"]["id"]
+
+    assert client.post(f"/teams/{team_id}/finish").status_code == 204
+    assert client.post(f"/teams/{team_id}/finish").status_code == 204
+    db_session.refresh(code)
+    access_claim = db_session.scalar(
+        select(m.AccessCodeClaim).where(m.AccessCodeClaim.user_id == user_id)
+    )
+    assert code.uses == 1 and access_claim.redeemed_at is not None
+
+
+def test_finish_enforces_the_completed_team_cap(db_session: Session, newcomer) -> None:
+    first_user, first_client = newcomer
+    code = claim(db_session, first_user, teams_per_code=1)
+    second_user = uuid.uuid4()
+    db_session.add(
+        m.AccessCodeClaim(
+            id=uuid.uuid4(),
+            code_id=code.id,
+            user_id=second_user,
+            claimed_at=datetime.now(UTC),
+        )
+    )
+    db_session.commit()
+
+    first_team = first_client.post("/teams", data={"name": "First Team"}).json()["team"]["id"]
+    second_client = client_for(second_user)
+    second_team = second_client.post("/teams", data={"name": "Second Team"}).json()["team"]["id"]
+    assert first_client.post(f"/teams/{first_team}/finish").status_code == 204
+    assert second_client.post(f"/teams/{second_team}/finish").status_code == 409
+    db_session.refresh(code)
+    assert code.uses == 1
+
+
+def test_only_head_coaches_can_finish_team_setup(client: TestClient, client_as) -> None:
+    player = client_as("player")
+    assert player.post(f"/teams/{DEV_TEAM_ID}/finish").status_code == 403
 
 
 def test_team_name_is_checked(db_session: Session, newcomer) -> None:
@@ -116,7 +177,11 @@ def test_logo_is_stored_under_the_team(db_session: Session, newcomer, test_setti
 
 @pytest.mark.parametrize(
     ("content", "status"),
-    [(b"GIF89a" + b"\x00" * 64, 415), (b"\x89PNG\r\n\x1a\n" + b"\x00" * MAX_IMAGE_BYTES, 413)],
+    [
+        (b"GIF89a" + b"\x00" * 64, 415),
+        (b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, 422),
+        (b"\x89PNG\r\n\x1a\n" + b"\x00" * MAX_IMAGE_BYTES, 413),
+    ],
 )
 def test_bad_logos_are_rejected(db_session: Session, newcomer, content: bytes, status: int) -> None:
     user_id, client = newcomer
@@ -128,7 +193,9 @@ def test_bad_logos_are_rejected(db_session: Session, newcomer, content: bytes, s
     assert response.status_code == status
     assert team_count(db_session) == before
     db_session.refresh(code)
-    assert code.team_id is None
+    assert db_session.scalar(
+        select(m.AccessCodeClaim).where(m.AccessCodeClaim.user_id == user_id)
+    ).team_id is None
 
 
 def test_members_list(client: TestClient, client_as) -> None:

@@ -7,13 +7,17 @@ web app, or "storage:{key}", which only API responses turn into a short-lived si
 import tempfile
 import uuid
 from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
+from PIL import Image as PILImage
+from PIL import UnidentifiedImageError
 
 from app.services.storage import StorageError, get_storage
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024
+MAX_IMAGE_PIXELS = 16_000_000
 STORED_PREFIX = "storage:"
 PLACEHOLDER_AVATARS = tuple(f"/avatars/a{n}.svg" for n in range(1, 9))
 DEFAULT_AVATAR = PLACEHOLDER_AVATARS[0]
@@ -38,7 +42,7 @@ def _sniff(data: bytes) -> tuple[str, str] | None:
 
 
 async def read_image(upload: UploadFile) -> Image:
-    """Check an uploaded picture: PNG, JPEG or WebP, 2 MB at most."""
+    """Check and decode a PNG, JPEG or WebP picture, up to 2 MB and 16 megapixels."""
     data = await upload.read(MAX_IMAGE_BYTES + 1)
     if not data:
         raise HTTPException(422, "The picture is empty")
@@ -47,7 +51,19 @@ async def read_image(upload: UploadFile) -> Image:
     kind = _sniff(data)
     if kind is None:
         raise HTTPException(415, "Use a PNG, JPEG or WebP picture")
-    return Image(data, *kind)
+    ext, mime = kind
+    expected_format = {"png": "PNG", "jpg": "JPEG", "webp": "WEBP"}[ext]
+    try:
+        with PILImage.open(BytesIO(data)) as decoded:
+            if decoded.format != expected_format or getattr(decoded, "n_frames", 1) != 1:
+                raise HTTPException(415, "Use a still PNG, JPEG or WebP picture")
+            width, height = decoded.size
+            if width < 1 or height < 1 or width * height > MAX_IMAGE_PIXELS:
+                raise HTTPException(413, "Pictures must be 16 megapixels or smaller")
+            decoded.load()
+    except (UnidentifiedImageError, OSError, PILImage.DecompressionBombError) as error:
+        raise HTTPException(422, "The picture is damaged or invalid") from error
+    return Image(data, ext, mime)
 
 
 def store_image(image: Image, key_prefix: str) -> str:

@@ -32,10 +32,10 @@ def redeem(db: Session, user_id: uuid.UUID | None, code: str) -> dict:
     return result
 
 
-def create_codes(db: Session, count: int = 1, dev: bool = False, uses: int = 5) -> list:
+def create_codes(db: Session, count: int = 1, teams_per_code: int | None = None) -> list:
     return db.execute(
-        text("SELECT label, code FROM create_access_codes(:n, 'RYZE-TEST', :day, :dev, :uses)"),
-        {"n": count, "day": TOMORROW, "dev": dev, "uses": uses},
+        text("SELECT label, code FROM create_access_codes(:n, 'RYZE-TEST', :day, :teams_per_code)"),
+        {"n": count, "day": TOMORROW, "teams_per_code": teams_per_code},
     ).all()
 
 
@@ -71,8 +71,7 @@ def test_codes_are_hashed_and_numbered(db: Session) -> None:
         assert re.fullmatch(rf"RYZE-{code.label}-[A-HJ-NP-Z2-9]{{5}}", code.code)
         row = code_row(db, code.label)
         assert code.code not in row.code_hash and row.code_hash.startswith("$2")
-        assert (row.uses, row.max_uses, row.team_id) == (0, 5, None)
-        assert row.claimed_by is None and row.claimed_at is None
+        assert (row.uses, row.max_uses) == (0, None)
         # The last day is included.
         assert row.expires_at == datetime.combine(
             TOMORROW + timedelta(days=1), datetime.min.time(), UTC
@@ -86,28 +85,40 @@ def test_first_use_claims_the_code_without_creating_a_team(db: Session) -> None:
     result = redeem(db, user_id, f" {code.lower()} ")
     assert result == {"status": "create"}
     row = code_row(db, label)
-    assert row.team_id is None
-    assert row.claimed_by == user_id and row.claimed_at is not None
+    claim = db.scalars(
+        select(m.AccessCodeClaim).where(m.AccessCodeClaim.user_id == user_id)
+    ).one()
+    assert claim.code_id == row.id and claim.team_id is None and claim.claimed_at is not None
     assert row.uses == 0
     assert db.scalar(select(func.count()).select_from(m.Team)) == team_count
     assert db.scalar(select(m.TeamMember).where(m.TeamMember.user_id == user_id)) is None
 
 
-def test_an_active_claim_blocks_another_user(db: Session) -> None:
+def test_shared_code_creates_a_claim_for_each_user(db: Session) -> None:
     [(label, code)] = create_codes(db)
     first_user, second_user = uuid.uuid4(), uuid.uuid4()
     assert redeem(db, first_user, code) == {"status": "create"}
-    assert redeem(db, second_user, code)["error"] == "code_claimed"
-    assert code_row(db, label).claimed_by == first_user
+    assert redeem(db, second_user, code) == {"status": "create"}
+    claims = db.scalars(
+        select(m.AccessCodeClaim).where(m.AccessCodeClaim.code_id == code_row(db, label).id)
+    ).all()
+    assert {claim.user_id for claim in claims} == {first_user, second_user}
+    assert all(claim.team_id is None and claim.redeemed_at is None for claim in claims)
+    assert code_row(db, label).uses == 0
 
 
 def test_entering_the_same_code_again_is_free(db: Session) -> None:
     user_id = uuid.uuid4()
-    [(label, code)] = create_codes(db, uses=1)
-    assert redeem(db, user_id, code) == redeem(db, user_id, code)
+    [(label, code)] = create_codes(db, teams_per_code=1)
+    assert redeem(db, user_id, code) == {"status": "create"}
+    assert redeem(db, user_id, code) == {"status": "create"}
+    claim = db.scalars(
+        select(m.AccessCodeClaim).where(m.AccessCodeClaim.user_id == user_id)
+    ).one()
+    assert claim.code_id == code_row(db, label).id and claim.team_id is None
     assert code_row(db, label).uses == 0
-    assert code_row(db, label).claimed_by == user_id
-    assert redeem(db, uuid.uuid4(), code)["error"] == "code_claimed"
+    # Unfinished claims do not count against the completed-team cap.
+    assert redeem(db, uuid.uuid4(), code) == {"status": "create"}
 
 
 def test_member_cannot_claim_a_second_team(db: Session) -> None:
@@ -126,40 +137,50 @@ def test_member_cannot_claim_a_second_team(db: Session) -> None:
     assert redeem(db, user_id, code) == {"status": "member", "team_id": str(DEV_TEAM_ID)}
 
 
-def test_dev_code_is_taken_for_nonmembers(db: Session) -> None:
-    before = db.scalar(select(func.count()).select_from(m.Team))
-    [(_, code)] = create_codes(db, dev=True)
-    assert redeem(db, uuid.uuid4(), code) == {"status": "taken", "team_id": str(DEV_TEAM_ID)}
-    assert db.scalar(select(func.count()).select_from(m.Team)) == before
-
-
-def test_member_of_an_existing_code_team_returns_member(db: Session) -> None:
+def test_joining_members_does_not_finish_the_head_coach_setup(db: Session) -> None:
     user_id = uuid.uuid4()
     [(label, code)] = create_codes(db)
-    code_row(db, label).team_id = DEV_TEAM_ID
+    row = code_row(db, label)
     db.add(
-        m.TeamMember(
+        m.AccessCodeClaim(
             id=uuid.uuid4(),
+            code_id=row.id,
             user_id=user_id,
+            claimed_at=datetime.now(UTC),
             team_id=DEV_TEAM_ID,
-            role="head_coach",
-            display_name="Head coach",
         )
     )
+    db.add_all(
+        [
+            m.TeamMember(
+                id=uuid.uuid4(), user_id=user_id, team_id=DEV_TEAM_ID,
+                role="head_coach", display_name="Head coach",
+            ),
+            m.TeamMember(
+                id=uuid.uuid4(), user_id=uuid.uuid4(), team_id=DEV_TEAM_ID,
+                role="coach", display_name="Coach",
+            ),
+        ]
+    )
     db.flush()
-    assert redeem(db, user_id, code) == {"status": "member", "team_id": str(DEV_TEAM_ID)}
+
+    assert redeem(db, user_id, code) == {"status": "setup", "team_id": str(DEV_TEAM_ID)}
 
 
-def test_expired_claim_can_be_taken_over(db: Session) -> None:
+def test_expired_claim_does_not_block_another_user(db: Session) -> None:
     user_id = uuid.uuid4()
     [(label, code)] = create_codes(db)
     assert redeem(db, user_id, code) == {"status": "create"}
-    row = code_row(db, label)
-    row.claimed_at = datetime.now(UTC) - timedelta(minutes=31)
+    claim = db.scalars(
+        select(m.AccessCodeClaim).where(m.AccessCodeClaim.user_id == user_id)
+    ).one()
+    claim.claimed_at = datetime.now(UTC) - timedelta(minutes=31)
     db.flush()
     next_user = uuid.uuid4()
     assert redeem(db, next_user, code) == {"status": "create"}
-    assert code_row(db, label).claimed_by == next_user
+    assert db.scalars(
+        select(m.AccessCodeClaim).where(m.AccessCodeClaim.user_id == next_user)
+    ).one().code_id == code_row(db, label).id
 
 
 def test_wrong_expired_and_revoked_codes_look_the_same(db: Session) -> None:
@@ -193,7 +214,9 @@ def test_claim_does_not_create_a_team_or_require_a_template(db: Session) -> None
     user_id = uuid.uuid4()
     assert redeem(db, user_id, code) == {"status": "create"}
     assert code_row(db, label).uses == 0
-    assert code_row(db, label).claimed_by == user_id
+    assert db.scalars(
+        select(m.AccessCodeClaim).where(m.AccessCodeClaim.user_id == user_id)
+    ).one().team_id is None
 
 
 def test_signing_in_is_required(db: Session) -> None:

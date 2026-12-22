@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import CurrentMember, Member, current_user_id
 from app.db import get_db
-from app.models import AccessCode, Team, TeamInvite, TeamMember
+from app.models import AccessCode, AccessCodeClaim, Team, TeamInvite, TeamMember
 from app.permissions import require
 from app.routers.me import me_out
 from app.schemas import InviteOut, MemberOut, MemberRoleIn, MeOut
@@ -23,7 +23,7 @@ router = APIRouter(prefix="/teams", tags=["teams"])
 UserId = Annotated[uuid.UUID, Depends(current_user_id)]
 TeamManager = Annotated[Member, Depends(require("manage_team"))]
 TEAM_NAME_MAX = 60
-# Matches the 30 minutes in redeem_access_code (migration 0008).
+# Claims must be redeemed by the team creator within 30 minutes.
 CLAIM_LIFETIME = timedelta(minutes=30)
 
 
@@ -62,21 +62,24 @@ async def create_team(
         raise HTTPException(409, "You're already in a team")
 
     now = datetime.now(UTC)
-    code = db.scalar(
-        select(AccessCode)
+    claim = db.scalar(
+        select(AccessCodeClaim)
         .where(
-            AccessCode.claimed_by == user_id,
-            AccessCode.claimed_at > now - CLAIM_LIFETIME,
-            AccessCode.team_id.is_(None),
-            AccessCode.revoked.is_(False),
-            AccessCode.expires_at > now,
-            AccessCode.uses < AccessCode.max_uses,
+            AccessCodeClaim.user_id == user_id,
+            AccessCodeClaim.claimed_at > now - CLAIM_LIFETIME,
+            AccessCodeClaim.team_id.is_(None),
         )
-        .order_by(AccessCode.claimed_at.desc())
-        .limit(1)
         .with_for_update()
     )
-    if code is None:
+    if claim is None:
+        raise HTTPException(403, "Enter your access code again to create a team")
+    code = db.scalar(select(AccessCode).where(AccessCode.id == claim.code_id).with_for_update())
+    if (
+        code is None
+        or code.revoked
+        or code.expires_at <= now
+        or (code.max_uses is not None and code.uses >= code.max_uses)
+    ):
         raise HTTPException(403, "Enter your access code again to create a team")
 
     team = Team(id=uuid.uuid4(), name=team_name, is_template=False)
@@ -87,8 +90,7 @@ async def create_team(
     except DBAPIError as error:
         db.rollback()
         raise HTTPException(503, "The team template isn't ready yet. Try again later") from error
-    code.team_id = team.id
-    code.uses += 1
+    claim.team_id = team.id
     member = TeamMember(
         id=uuid.uuid4(),
         team_id=team.id,
@@ -102,6 +104,34 @@ async def create_team(
         team.logo_url = store_image(image, team_logo_prefix(team.id))
     db.commit()
     return me_out(db, member)
+
+
+@router.post("/{team_id}/finish", status_code=204)
+def finish_team_setup(
+    team_id: uuid.UUID,
+    member: TeamManager,
+    db: Session = Depends(get_db),
+) -> Response:
+    """Count the code use once, after the head coach leaves onboarding."""
+    own_team(member, team_id)
+    claim = db.scalar(
+        select(AccessCodeClaim).where(AccessCodeClaim.team_id == team_id).with_for_update()
+    )
+    if claim is None:
+        raise HTTPException(404, "Team setup not found")
+    if claim.redeemed_at is not None:
+        return Response(status_code=204)
+
+    code = db.scalar(select(AccessCode).where(AccessCode.id == claim.code_id).with_for_update())
+    if code is None:
+        raise HTTPException(404, "Access code not found")
+    if code.max_uses is not None and code.uses >= code.max_uses:
+        raise HTTPException(409, "This access code has reached its team limit")
+
+    claim.redeemed_at = datetime.now(UTC)
+    code.uses += 1
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.get("/{team_id}/members", response_model=list[MemberOut])

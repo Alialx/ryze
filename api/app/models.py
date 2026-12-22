@@ -172,6 +172,9 @@ class Source(Base):
         UUID(as_uuid=True), ForeignKey("events.id", ondelete="SET NULL"), index=True
     )
     uploaded_by: Mapped[str | None] = mapped_column(String(200))
+    uploaded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("team_members.user_id", ondelete="SET NULL"), index=True
+    )
     # The player the file is about. Players can upload only files tagged to themselves.
     player_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("players.id", ondelete="SET NULL"), index=True
@@ -326,17 +329,26 @@ class AccessCode(Base):
     id: Mapped[uuid.UUID] = uuid_pk()
     code_hash: Mapped[str] = mapped_column(Text, nullable=False)
     label: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
-    # Empty until the first use, which claims the code for team creation
-    team_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("teams.id", ondelete="SET NULL"), index=True
-    )
-    claimed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
-    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     uses: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
-    max_uses: Mapped[int] = mapped_column(Integer, nullable=False, default=5, server_default="5")
+    max_uses: Mapped[int | None] = mapped_column(Integer)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     created_at: Mapped[datetime] = created_at_col()
+
+
+class AccessCodeClaim(Base):
+    __tablename__ = "access_code_claims"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    code_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("access_codes.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, unique=True)
+    claimed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    team_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("teams.id", ondelete="CASCADE"), unique=True
+    )
+    redeemed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class RedeemAttempt(Base):
