@@ -195,23 +195,6 @@ class SearchOut(BaseModel):
     insights: list[SearchInsightOut]
 
 
-class AskIn(BaseModel):
-    question: str = Field(min_length=1, max_length=1000)
-
-
-class CitationOut(BaseModel):
-    insight_id: uuid.UUID
-    source_id: uuid.UUID
-    source_kind: str
-    label: str
-    vod_seconds: int | None
-
-
-class AskOut(BaseModel):
-    answer: str
-    citations: list[CitationOut]
-
-
 class TranscriptOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

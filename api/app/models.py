@@ -403,3 +403,69 @@ class TeamInvite(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     created_at: Mapped[datetime] = created_at_col()
+
+
+ASK_USAGE_STATUSES = ("pending", "used")
+
+
+class AskUsage(Base):
+    """One Ask Ryze question that needed the AI model.
+
+    A row is pending while the model is answering and used once it answered. A failed
+    request deletes its pending row, so provider errors never count against the member.
+    """
+
+    __tablename__ = "ask_usage"
+    __table_args__ = (
+        one_of("status", ASK_USAGE_STATUSES, "ck_ask_usage_status"),
+        Index("ix_ask_usage_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    team_id: Mapped[uuid.UUID] = team_fk()
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="pending", server_default="pending")
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class AskCache(Base):
+    """A model answer kept for one member, keyed by their question and the evidence it used."""
+
+    __tablename__ = "ask_cache"
+    __table_args__ = (UniqueConstraint("user_id", "cache_key", name="uq_ask_cache_user_key"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    team_id: Mapped[uuid.UUID] = team_fk()
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    cache_key: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    answer: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    created_at: Mapped[datetime] = created_at_col()
+
+
+ASK_TURN_KINDS = ("help", "tasks", "lookup", "ai")
+
+
+class AskTurn(Base):
+    """One answered Ask Ryze question in a member's chat, private to that member.
+
+    scope keeps the player, opponent and file the question was about, so a follow-up that
+    names none of them can carry on with the same ones.
+    """
+
+    __tablename__ = "ask_turns"
+    __table_args__ = (
+        one_of("kind", ASK_TURN_KINDS, "ck_ask_turns_kind"),
+        Index("ix_ask_turns_user_created", "user_id", "created_at"),
+        Index("ix_ask_turns_chat_created", "chat_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    team_id: Mapped[uuid.UUID] = team_fk()
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    chat_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    question: Mapped[str] = mapped_column(String(1000), nullable=False)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    answer: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    scope: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    created_at: Mapped[datetime] = created_at_col()
