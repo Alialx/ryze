@@ -11,14 +11,13 @@ import {
   Phone,
   Search,
   SlidersHorizontal,
-  Sparkles,
   StickyNote,
   Users,
   X,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
 import { FIELD_CLASS, HomeCard, IconTile, Pill, PlayerAvatar, SectionHeading } from "@/components/home/parts";
@@ -94,9 +93,24 @@ function useDebounced(value: string, delay: number): string {
 const PILL_BUTTON =
   "inline-flex h-9 items-center gap-1.5 rounded-full border border-separator bg-card px-3.5 text-sm transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none";
 
+function subscribeToHash(callback: () => void) {
+  window.addEventListener("hashchange", callback);
+  return () => window.removeEventListener("hashchange", callback);
+}
+
+function getLocationHash() {
+  return window.location.hash;
+}
+
+function getServerLocationHash() {
+  return "";
+}
+
 /** Action items and AI-suggested to-dos, with filters. Players see only theirs; analysts see all, read-only. */
 export function TasksTable() {
   const { staffView: isCoach, manage } = useMemberRole();
+  const hash = useSyncExternalStore(subscribeToHash, getLocationHash, getServerLocationHash);
+  const taskCitationId = hash.startsWith("#task-") ? hash.slice("#task-".length) : null;
   // Players move their own tasks along; analysts can't change tasks (api/app/routers/tasks.py).
   const readOnly = isCoach && !manage;
   const players = usePlayers();
@@ -115,10 +129,15 @@ export function TasksTable() {
     status,
     player_id: isCoach ? playerId : "",
     q,
-    limit: expanded ? ALL_ROWS : PREVIEW_ROWS,
+    limit: expanded || taskCitationId ? ALL_ROWS : PREVIEW_ROWS,
   });
   const filtered = view !== "all" || status !== "" || playerId !== "" || q !== "";
   const views = VIEWS.filter((v) => isCoach || !v.coachOnly);
+
+  useEffect(() => {
+    if (!taskCitationId || !tasks.data) return;
+    document.getElementById(`task-${taskCitationId}`)?.scrollIntoView({ block: "center" });
+  }, [taskCitationId, tasks.data]);
 
   function clearFilters() {
     setView("all");
@@ -311,7 +330,7 @@ function TaskRow({
   }
 
   return (
-    <tr className="border-b border-separator last:border-b-0">
+    <tr id={`task-${task.id}`} tabIndex={-1} className="border-b border-separator last:border-b-0">
       <td className="py-2.5 pl-4 align-middle">
         <Checkbox
           checked={done}
@@ -327,9 +346,6 @@ function TaskRow({
           <span className={cn("max-w-72 truncate font-medium", done && "text-muted-foreground line-through")} title={task.text}>
             {task.text}
           </span>
-          {task.source === "ai" && suggested && (
-            <Sparkles className="size-4 shrink-0 text-purple" strokeWidth={1.75} aria-label="Suggested by Ryze" />
-          )}
         </div>
       </td>
       <td className="py-2.5 pr-3 whitespace-nowrap text-muted-foreground tabular-nums">

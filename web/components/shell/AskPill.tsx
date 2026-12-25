@@ -1,32 +1,31 @@
 "use client";
 
+import { Popover } from "@base-ui/react/popover";
 import {
   FileAudio,
   FileSpreadsheet,
   FileText,
   FileVideo,
   Image as ImageIcon,
+  Info,
   Lightbulb,
+  MessageSquare,
   Mic,
-  Sparkles,
+  RefreshCw,
   Swords,
   type LucideIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { RoleIcon } from "@/components/RoleIcon";
-import { citationHref, useAsk } from "@/components/shell/AskPanel";
-import { useSearch, type SearchResults } from "@/lib/api";
+import { citationHref, useAsk, useAskSuggestions } from "@/components/shell/AskPanel";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { ApiError, useAskStatus, useSearch, type SearchResults } from "@/lib/api";
+import { modelDisplayName, planQuestion, questionHint } from "@/lib/ask-question";
 import { APP_ROOT } from "@/lib/nav";
 import { useMemberRole } from "@/lib/session";
 import { cn } from "@/lib/utils";
-
-export const SUGGESTIONS = [
-  "What did we note about Team Alpha?",
-  "Show Player Jungle's action items",
-  "Summarise last debrief",
-];
 
 const KIND_ICONS: Record<string, LucideIcon> = {
   vod: FileVideo,
@@ -36,7 +35,7 @@ const KIND_ICONS: Record<string, LucideIcon> = {
 };
 
 type Row =
-  | { type: "ask"; key: string; label: string }
+  | { type: "ask"; key: string; label: string; hint: string }
   | { type: "result"; key: string; label: string; detail: string; href: string; icon: React.ReactNode };
 
 function resultRows(results: SearchResults | undefined, isCoach: boolean): Row[] {
@@ -94,12 +93,8 @@ function useDebounced(value: string, delay: number): string {
   return debounced;
 }
 
-function useIsMac(): boolean {
-  return useSyncExternalStore(
-    () => () => {},
-    () => /Mac|iPhone|iPad/.test(navigator.platform),
-    () => false,
-  );
+function statusTime(value: string): string {
+  return new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
 interface AskPillProps {
@@ -107,29 +102,35 @@ interface AskPillProps {
   placement?: "down" | "up";
   /** Off when suggested questions already show beside the pill, as on Home. */
   suggestions?: boolean;
-  className?: string;
+  /** The border colour of the pill and the chat button beside it. */
+  borderClass?: string;
 }
 
 /**
  * The one entry point for asking and searching: in the header, or in the Ask Ryze card on Home.
  * Only one is on screen at a time, so Ctrl+K always has one place to go.
  */
-export function AskPill({ placement = "down", suggestions = true, className }: AskPillProps) {
+export function AskPill({ placement = "down", suggestions = true, borderClass = "border-separator" }: AskPillProps) {
   const router = useRouter();
-  const { ask } = useAsk();
+  const { ask, openChat, pending } = useAsk();
+  const suggestionList = useAskSuggestions();
   const isCoach = useMemberRole().staffView;
-  const isMac = useIsMac();
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const [statusOpen, setStatusOpen] = useState(false);
   const [active, setActive] = useState(0);
 
   const trimmed = query.trim();
   const debounced = useDebounced(trimmed, 150);
   const search = useSearch(debounced);
+  const status = useAskStatus(statusOpen);
   const results = trimmed ? resultRows(search.data, isCoach) : [];
-  const rows: Row[] = trimmed ? [{ type: "ask", key: "ask", label: `Ask Ryze: ${trimmed}` }, ...results] : [];
+  const askRow: Row = pending
+    ? { type: "ask", key: "ask", label: "Ryze is still answering", hint: "Open the answer in progress" }
+    : { type: "ask", key: "ask", label: `Ask Ryze: ${trimmed}`, hint: questionHint(planQuestion(trimmed)) };
+  const rows: Row[] = trimmed ? [askRow, ...results] : [];
   const activeIndex = Math.min(active, Math.max(rows.length - 1, 0));
 
   // Ctrl+K, or Cmd+K on a Mac, focuses the pill from anywhere in the app.
@@ -189,122 +190,249 @@ export function AskPill({ placement = "down", suggestions = true, className }: A
   const showDropdown = open && (trimmed.length > 0 || suggestions);
 
   return (
-    <div
-      className={cn("relative w-full", className)}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-      }}
-    >
-      <div className="flex h-12 items-center gap-2.5 rounded-full border border-separator bg-card pr-1.5 pl-4 shadow-card transition-[border-color,box-shadow] duration-200 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring">
-        <Sparkles className="size-[18px] shrink-0 text-purple" strokeWidth={1.75} aria-hidden />
-        <input
-          ref={inputRef}
-          type="text"
-          role="combobox"
-          aria-label="Ask Ryze or search"
-          aria-expanded={showList}
-          aria-controls={listId}
-          aria-autocomplete="list"
-          aria-activedescendant={showList && rows.length ? optionId(activeIndex) : undefined}
-          placeholder="Ask Ryze or search notes, files and players"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setActive(0);
-            setOpen(true);
-          }}
-          onFocus={() => setOpen(true)}
-          onKeyDown={onKeyDown}
-          className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-        />
-        <kbd className="hidden shrink-0 rounded-full bg-secondary px-2 py-0.5 font-mono text-xs text-muted-foreground sm:inline">
-          {isMac ? "⌘K" : "Ctrl K"}
-        </kbd>
-        <button
-          type="button"
-          disabled
-          aria-label="Ask by voice (coming soon)"
-          title="Ask by voice (coming soon)"
-          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-muted-foreground disabled:cursor-not-allowed"
-        >
-          <Mic className="size-4" strokeWidth={1.75} aria-hidden />
-        </button>
-      </div>
-
-      {showDropdown && (
+    <div className="flex w-full items-center gap-2">
+      <div
+        className="relative min-w-0 flex-1"
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+        }}
+      >
+        {/* 36px icons in a 48px pill: 6px from its edges, border included, and 4px apart. */}
         <div
           className={cn(
-            "absolute inset-x-0 z-40 overflow-hidden",
-            placement === "up" ? "bottom-full mb-2" : "top-full mt-2",
-            "rounded-[24px] border border-separator bg-popover p-2 text-popover-foreground shadow-card",
+            "flex h-12 items-center gap-1 rounded-full border bg-card pr-[5px] pl-4 shadow-card transition-[border-color,box-shadow] duration-200 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring",
+            borderClass,
           )}
         >
-          {!trimmed ? (
-            <div className="flex flex-col gap-2 p-2">
-              <p className="text-xs font-medium text-muted-foreground">Try asking</p>
-              <div className="flex flex-wrap gap-2">
-                {SUGGESTIONS.map((suggestion) => (
-                  <button
-                    key={suggestion}
-                    type="button"
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => askRyze(suggestion)}
-                    className="rounded-full bg-purple-tint px-3.5 py-1.5 text-sm text-purple-strong transition-colors hover:bg-brain-light focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover focus-visible:outline-none"
-                  >
-                    {suggestion}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <ul id={listId} role="listbox" aria-label="Ask Ryze and search results" className="flex flex-col">
-              {rows.map((row, index) => {
-                const isActive = index === activeIndex;
-                return (
-                  <li key={row.key} role="none" className="contents">
-                    {index === 1 && (
-                      <p role="presentation" className="px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground">
-                        Results
-                      </p>
-                    )}
-                    <div
-                      id={optionId(index)}
-                      role="option"
-                      aria-selected={isActive}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onMouseMove={() => setActive(index)}
-                      onClick={() => choose(row)}
+          <input
+            ref={inputRef}
+            type="text"
+            role="combobox"
+            aria-label="Ask Ryze or search"
+            aria-expanded={showList}
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-activedescendant={showList && rows.length ? optionId(activeIndex) : undefined}
+            placeholder="Ask Ryze or search notes, files and players"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setActive(0);
+              setOpen(true);
+            }}
+            onFocus={() => setOpen(true)}
+            onKeyDown={onKeyDown}
+            className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          />
+          <button
+            type="button"
+            disabled
+            aria-label="Ask by voice (coming soon)"
+            title="Ask by voice (coming soon)"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground disabled:cursor-not-allowed"
+          >
+            <Mic className="size-4" strokeWidth={1.75} aria-hidden />
+          </button>
+          <Popover.Root open={statusOpen} onOpenChange={setStatusOpen}>
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Popover.Trigger
+                      type="button"
+                      aria-label="Status and privacy"
                       className={cn(
-                        "flex min-h-11 cursor-pointer items-center gap-3 rounded-[14px] px-3 text-sm",
-                        isActive && "bg-secondary",
+                        "flex size-9 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                        statusOpen ? "bg-purple-tint text-purple-strong" : "text-muted-foreground hover:bg-secondary hover:text-foreground",
                       )}
                     >
-                      {row.type === "ask" ? (
-                        <>
-                          <Sparkles className="size-4 shrink-0 text-purple" strokeWidth={1.75} aria-hidden />
-                          <span className="min-w-0 flex-1 truncate font-medium">{row.label}</span>
-                          <span className="shrink-0 text-xs text-muted-foreground">Enter</span>
-                        </>
-                      ) : (
-                        <>
-                          {row.icon}
-                          <span className="min-w-0 flex-1 truncate">{row.label}</span>
-                          <span className="shrink-0 text-xs text-muted-foreground">{row.detail}</span>
-                        </>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-              {rows.length === 1 && (
-                <li role="none" className="px-3 pt-2 pb-1.5 text-sm text-muted-foreground">
-                  {search.isFetching || debounced !== trimmed ? "Searching" : "No matches in your team's notes"}
-                </li>
-              )}
-            </ul>
-          )}
+                      <Info className="size-4" strokeWidth={1.75} aria-hidden />
+                    </Popover.Trigger>
+                  }
+                />
+                <TooltipContent>Status and privacy</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+            <Popover.Portal>
+              <Popover.Positioner
+                side={placement === "up" ? "top" : "bottom"}
+                align="end"
+                sideOffset={8}
+                className="z-50"
+              >
+                <Popover.Popup className="w-80 max-w-[calc(100vw-2rem)] rounded-card border border-separator bg-popover p-4 text-popover-foreground shadow-card">
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <Popover.Title className="text-sm font-medium">Model status</Popover.Title>
+                    <button
+                      type="button"
+                      aria-label="Refresh model status"
+                      disabled={status.isFetching}
+                      onClick={() => void status.refetch()}
+                      className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed"
+                    >
+                      <RefreshCw className={cn("size-4", status.isFetching && "animate-spin")} strokeWidth={1.75} aria-hidden />
+                    </button>
+                  </div>
+                  {status.isPending && <p role="status" className="text-sm text-muted-foreground">Checking model status…</p>}
+                  {status.isError && (
+                    <p role="alert" className="text-sm text-purple-strong">
+                      {status.error instanceof ApiError && status.error.detail
+                        ? status.error.detail
+                        : "Model status is temporarily unavailable."}
+                    </p>
+                  )}
+                  {status.data && (
+                    <>
+                      <dl className="flex flex-col gap-3 text-sm">
+                        {status.data.models.length > 0 && (
+                          <div className="flex flex-col gap-1.5">
+                            <dt className="text-xs text-muted-foreground">
+                              {status.data.mode === "stub" ? "Mode" : "Models"}
+                            </dt>
+                            <dd>
+                              <ul className="flex flex-wrap gap-1.5">
+                                {status.data.models.map((model) => (
+                                  <li key={model} className="rounded-full bg-secondary px-3 py-1 text-xs">
+                                    {modelDisplayName(model)}
+                                  </li>
+                                ))}
+                              </ul>
+                            </dd>
+                          </div>
+                        )}
+                        {status.data.requests_today && (
+                          <div className="flex flex-col gap-0.5">
+                            <dt className="text-xs text-muted-foreground">Requests made</dt>
+                            <dd className="tabular-nums">
+                              {status.data.requests_today.used} of {status.data.requests_today.limit}
+                            </dd>
+                          </div>
+                        )}
+                        <div className="flex flex-col gap-0.5">
+                          <dt className="text-xs text-muted-foreground">Question limit for demo</dt>
+                          <dd className="tabular-nums">
+                            {status.data.ai_questions
+                              ? `${status.data.ai_questions.remaining} of ${status.data.ai_questions.limit} left`
+                              : "No limit in local mode"}
+                          </dd>
+                        </div>
+                      </dl>
+                      <div className="mt-4 flex flex-col gap-1 border-t border-separator pt-3">
+                        <p className="text-xs font-medium">Data privacy</p>
+                        <p className="text-xs leading-relaxed text-muted-foreground">
+                          Task lookups are answered within Ryze. For AI questions, Ryze sends your question and up to
+                          10 brief excerpts from records you can access to OpenRouter and its model provider. For
+                          follow-ups, it may also send up to three recent questions and shortened answers from this
+                          chat as context. Free-model providers may retain prompts under their own policies, so avoid
+                          including personal details. Your OpenRouter key is never exposed to your browser.
+                        </p>
+                      </div>
+                      <p className="mt-3 text-xs text-muted-foreground">Updated {statusTime(status.data.checked_at)}</p>
+                    </>
+                  )}
+                </Popover.Popup>
+              </Popover.Positioner>
+            </Popover.Portal>
+          </Popover.Root>
         </div>
-      )}
+
+        {showDropdown && (
+          <div
+            className={cn(
+              "absolute inset-x-0 z-40 overflow-hidden",
+              placement === "up" ? "bottom-full mb-2" : "top-full mt-2",
+              "rounded-[24px] border border-separator bg-popover p-2 text-popover-foreground shadow-card",
+            )}
+          >
+            {!trimmed ? (
+              <div className="flex flex-col gap-2 p-2">
+                <p className="text-xs font-medium text-muted-foreground">Try asking</p>
+                <div className="flex flex-wrap gap-2">
+                  {suggestionList.map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => askRyze(suggestion)}
+                      className="rounded-full bg-purple-tint px-3.5 py-1.5 text-sm text-purple-strong transition-colors hover:bg-brain-light focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover focus-visible:outline-none"
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <ul id={listId} role="listbox" aria-label="Ask Ryze and search results" className="flex flex-col">
+                {rows.map((row, index) => {
+                  const isActive = index === activeIndex;
+                  return (
+                    <li key={row.key} role="none" className="contents">
+                      {index === 1 && (
+                        <p role="presentation" className="px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+                          Results
+                        </p>
+                      )}
+                      <div
+                        id={optionId(index)}
+                        role="option"
+                        aria-selected={isActive}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onMouseMove={() => setActive(index)}
+                        onClick={() => choose(row)}
+                        className={cn(
+                          "flex min-h-11 cursor-pointer items-center gap-3 rounded-[14px] px-3 text-sm",
+                          isActive && "bg-secondary",
+                        )}
+                      >
+                        {row.type === "ask" ? (
+                          <>
+                            <span className="flex min-w-0 flex-1 flex-col py-1.5">
+                              <span className="truncate font-medium">{row.label}</span>
+                              <span className="truncate text-xs text-muted-foreground">{row.hint}</span>
+                            </span>
+                            <span className="shrink-0 text-xs text-muted-foreground">Enter</span>
+                          </>
+                        ) : (
+                          <>
+                            {row.icon}
+                            <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                            <span className="shrink-0 text-xs text-muted-foreground">{row.detail}</span>
+                          </>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+                {rows.length === 1 && (
+                  <li role="none" className="px-3 pt-2 pb-1.5 text-sm text-muted-foreground">
+                    {search.isFetching || debounced !== trimmed ? "Searching" : "No matches in your team's notes"}
+                  </li>
+                )}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                aria-label="Open chat"
+                onClick={openChat}
+                className={cn(
+                  "flex size-12 shrink-0 items-center justify-center rounded-full border bg-card text-muted-foreground shadow-card transition-colors hover:bg-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                  borderClass,
+                )}
+              >
+                <MessageSquare className="size-4" strokeWidth={1.75} aria-hidden />
+              </button>
+            }
+          />
+          <TooltipContent>Open chat</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     </div>
   );
 }

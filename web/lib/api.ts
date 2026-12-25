@@ -90,16 +90,73 @@ export interface SearchResults {
 }
 
 export interface Citation {
-  insight_id: string;
-  source_id: string;
-  source_kind: string;
+  citation_id: string;
+  kind: "source" | "action_item";
+  insight_id: string | null;
+  action_item_id: string | null;
+  source_id: string | null;
+  source_kind: string | null;
   label: string;
   vod_seconds: number | null;
 }
 
-export interface AskAnswer {
-  answer: string;
+export interface AskClaim {
+  basis: "fact" | "inference";
+  statement: string;
   citations: Citation[];
+}
+
+export interface AiQuota {
+  used: number;
+  limit: number;
+  remaining: number;
+  resets_at: string;
+}
+
+export interface AskAnswer {
+  /** A short lead line above the claims, or the whole answer when there are none */
+  answer: string;
+  insufficient_evidence: boolean;
+  claims: AskClaim[];
+  citations: Citation[];
+  /** model: written by the AI model; records: the matching records, no model; cache: a recent model answer */
+  answered_by: "model" | "records" | "cache" | "help";
+  model: string | null;
+  notice: "ai_limit_reached" | "weak_match" | null;
+  ai_quota: AiQuota | null;
+  suggestions: string[];
+  /** The chat this answer was saved to; sent with the next question to follow on from it */
+  chat_id: string | null;
+}
+
+/** A saved answer: everything the panel shows, without the chat id or quota */
+export type SavedAskAnswer = Omit<AskAnswer, "chat_id" | "ai_quota">;
+
+export interface AskTurn {
+  id: string;
+  chat_id: string;
+  question: string;
+  kind: "help" | "tasks" | "lookup" | "ai";
+  answer: SavedAskAnswer;
+  created_at: string;
+}
+
+/** The member's latest Ask Ryze chat, oldest turn first */
+export interface AskChat {
+  chat_id: string | null;
+  turns: AskTurn[];
+}
+
+export interface AskProviderStatus {
+  /** Null for members who don't see provider details (analysts and players) */
+  mode: "stub" | "openrouter" | null;
+  /** The main model, then its fallbacks; empty for analysts and players */
+  models: string[];
+  /** Requests made today with the team's OpenRouter key; coaches only */
+  requests_today: { used: number; limit: number; remaining: number } | null;
+  /** This member's AI questions today; null when no limit applies */
+  ai_questions: AiQuota | null;
+  checked_at: string;
 }
 
 export interface Health {
@@ -169,6 +226,53 @@ function postJson<T>(path: string, body: unknown): Promise<T> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+}
+
+async function postAsk(question: string, chatId: string | null): Promise<AskAnswer> {
+  const token = await getAccessToken();
+  if (!token && !isSessionConfirmed()) throw new ApiError(401, "POST /api/ask needs a session");
+  const response = await fetch("/api/ask", {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      ...(token && { Authorization: `Bearer ${token}` }),
+    },
+    body: JSON.stringify({ question, chat_id: chatId }),
+  });
+  if (response.status === 401) {
+    markSignedOut();
+    window.location.assign(ACCESS_PATH);
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const detail = typeof body?.detail === "string" ? body.detail : undefined;
+    throw new ApiError(response.status, `POST /api/ask failed with ${response.status}`, detail);
+  }
+  return responseData<AskAnswer>(response);
+}
+
+async function getAskStatus(): Promise<AskProviderStatus> {
+  const token = await getAccessToken();
+  if (!token && !isSessionConfirmed()) throw new ApiError(401, "GET /api/ask needs a session");
+  const response = await fetch("/api/ask", {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      ...(token && { Authorization: `Bearer ${token}` }),
+    },
+    cache: "no-store",
+  });
+  if (response.status === 401) {
+    markSignedOut();
+    window.location.assign(ACCESS_PATH);
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const detail = typeof body?.detail === "string" ? body.detail : undefined;
+    throw new ApiError(response.status, `GET /api/ask failed with ${response.status}`, detail);
+  }
+  return responseData<AskProviderStatus>(response);
 }
 
 export type SourceStatus = "uploading" | "queued" | "processing" | "ready" | "stored" | "failed";
@@ -344,12 +448,9 @@ export const api = {
   storageUsage: () => apiFetch<StorageUsage>("/storage/usage"),
   me: () => apiFetch<Me>("/me"),
   search: (q: string) => apiFetch<SearchResults>(`/search?q=${encodeURIComponent(q)}`),
-  ask: (question: string) =>
-    apiFetch<AskAnswer>("/ask", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question }),
-    }),
+  ask: ({ question, chatId }: { question: string; chatId: string | null }) => postAsk(question, chatId),
+  askChat: () => apiFetch<AskChat>("/ask/chat"),
+  askStatus: () => getAskStatus(),
   initUpload: (body: { filename: string; size_bytes: number; mime: string; quick_hash: string } & UploadMetadata) =>
     postJson<UploadInit>("/uploads/init", body),
   completeUpload: (sourceId: string, parts: UploadedPart[], process: boolean) =>
@@ -405,6 +506,8 @@ export const queryKeys = {
   members: (teamId: string) => ["members", teamId] as const,
   invites: (teamId: string) => ["invites", teamId] as const,
   search: (q: string) => ["search", q] as const,
+  askStatus: ["ask-status"] as const,
+  askChat: ["ask-chat"] as const,
   homeStats: ["home-stats"] as const,
   calendar: ["calendar"] as const,
   eventBrief: (id: string) => ["event-brief", id] as const,
@@ -421,6 +524,21 @@ export function useOpponents() {
 
 export function useMe() {
   return useQuery({ queryKey: queryKeys.me, queryFn: api.me, staleTime: Infinity });
+}
+
+/** The latest saved chat, loaded once when the panel first opens. */
+export function useAskChat(enabled: boolean) {
+  return useQuery({ queryKey: queryKeys.askChat, queryFn: api.askChat, enabled, staleTime: Infinity, refetchOnWindowFocus: false });
+}
+
+export function useAskStatus(enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.askStatus,
+    queryFn: api.askStatus,
+    enabled,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+  });
 }
 
 export function useMembers(teamId: string | undefined) {
