@@ -14,7 +14,8 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${fontVariables} h-full`}>
-      <body className="min-h-full">
+      {/* Extensions such as Grammarly add attributes to body before React loads */}
+      <body className="min-h-full" suppressHydrationWarning>
         {children}
       </body>
     </html>

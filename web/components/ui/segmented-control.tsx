@@ -9,11 +9,13 @@ export function SegmentedControl({
   label,
   options,
   defaultValue,
+  onValueChange,
   className,
 }: {
   label: string;
   options: readonly { value: string; label: string }[];
   defaultValue: string;
+  onValueChange?: (value: string) => void;
   className?: string;
 }) {
   const name = useId();
@@ -39,7 +41,10 @@ export function SegmentedControl({
               name={name}
               value={option.value}
               checked={option.value === value}
-              onChange={() => setValue(option.value)}
+              onChange={() => {
+                setValue(option.value);
+                onValueChange?.(option.value);
+              }}
               className="sr-only"
             />
             {option.label}

@@ -4,11 +4,9 @@ A stored value is either a placeholder's static path ("/avatars/a1.svg"), served
 web app, or "storage:{key}", which only API responses turn into a short-lived signed URL.
 """
 
-import tempfile
 import uuid
 from dataclasses import dataclass
 from io import BytesIO
-from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
 from PIL import Image as PILImage
@@ -41,9 +39,12 @@ def _sniff(data: bytes) -> tuple[str, str] | None:
     return None
 
 
-async def read_image(upload: UploadFile) -> Image:
-    """Check and decode a PNG, JPEG or WebP picture, up to 2 MB and 16 megapixels."""
-    data = await upload.read(MAX_IMAGE_BYTES + 1)
+def read_image(upload: UploadFile) -> Image:
+    """Check and decode a PNG, JPEG or WebP picture, up to 2 MB and 16 megapixels.
+
+    Decoding takes a while, so routes that call this are plain functions, which run in a thread.
+    """
+    data = upload.file.read(MAX_IMAGE_BYTES + 1)
     if not data:
         raise HTTPException(422, "The picture is empty")
     if len(data) > MAX_IMAGE_BYTES:
@@ -69,11 +70,12 @@ async def read_image(upload: UploadFile) -> Image:
 def store_image(image: Image, key_prefix: str) -> str:
     """Save a checked picture under key_prefix and return the value to store in the database."""
     key = f"{key_prefix}-{uuid.uuid4().hex}.{image.ext}"
-    with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder) / f"image.{image.ext}"
-        path.write_bytes(image.data)
-        get_storage().upload_file(path, key, image.mime)
+    put_image(image, key)
     return f"{STORED_PREFIX}{key}"
+
+
+def put_image(image: Image, key: str) -> None:
+    get_storage().upload_bytes(image.data, key, image.mime)
 
 
 def team_logo_prefix(team_id: uuid.UUID) -> str:

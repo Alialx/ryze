@@ -4,7 +4,10 @@ import io
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -238,6 +241,38 @@ def test_csv_extraction_bounds_rows_and_columns(tmp_path: Path) -> None:
         stages.extract(extraction_job(path, "sheet", path.name))
 
 
+def test_csv_cells_are_kept_as_written(tmp_path: Path) -> None:
+    path = tmp_path / "stats.csv"
+    path.write_bytes(
+        "\ufeffPlayer, Deaths,,Note\r\nTop,6,007,\"Lost, badly\"\r\n\r\nMid,,1.50,N/A\r\n,,,\r\nBot,2,x,ok,extra\r\n".encode()
+    )
+    job = extraction_job(path, "sheet", path.name)
+    stages.extract(job)
+    assert job.text.splitlines() == [
+        "Player: Top, Deaths: 6, Column 3: 007, Note: Lost, badly.",
+        "Player: Mid, Column 3: 1.50.",
+        "Player: Bot, Deaths: 2, Column 3: x, Note: ok, Column 5: extra.",
+    ]
+
+
+def test_xlsx_sheets_are_named_and_whole_numbers_stay_whole(tmp_path: Path) -> None:
+    book = Workbook()
+    for row in (["Player", None, "Deaths"], ["Top", "a", 6], [None, None, None], ["Mid", None, None]):
+        book.active.append(row)
+    book.active.title = "Scrims"
+    book.create_sheet("Empty").append(["Only a header"])
+    second = book.create_sheet("Wards")
+    second.append(["Placed"])
+    second.append([2.5])
+    path = tmp_path / "stats.xlsx"
+    book.save(path)
+    job = extraction_job(path, "sheet", path.name)
+    stages.extract(job)
+    assert job.text.splitlines() == [
+        "Scrims.", "Player: Top, Column 2: a, Deaths: 6.", "Player: Mid.", "Wards.", "Placed: 2.5.",
+    ]
+
+
 def test_xlsx_expansion_is_checked_before_workbook_loading(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -308,6 +343,38 @@ def test_interrupted_files_are_failed_at_start_up(client: TestClient, db_session
     assert (source.status, source.error) == ("failed", runner.INTERRUPTED_ERROR)
 
 
+def test_media_runs_one_at_a_time_and_notes_do_not_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    running, most, done = 0, 0, []
+    lock, release = threading.Lock(), threading.Event()
+
+    def run(name: str) -> None:
+        nonlocal running, most
+        if name == "note":
+            done.append(name)
+            return
+        with lock:
+            running += 1
+            most = max(most, running)
+        release.wait(5)
+        time.sleep(0.02)
+        with lock:
+            running -= 1
+            done.append(name)
+        if name == "broken":
+            raise RuntimeError("the next one still runs")
+
+    monkeypatch.setattr(runner, "run_pipeline", run)
+    # As many workers as the real one, so this fails if the limit is ever lifted
+    pool = ThreadPoolExecutor(max_workers=runner.media_jobs._max_workers)
+    monkeypatch.setattr(runner, "media_jobs", pool)
+    for name, kind in (("broken", "vod"), ("audio", "audio"), ("vod", "vod"), ("note", "note")):
+        runner.start_pipeline(name, kind)
+    assert done == ["note"]
+    release.set()
+    pool.shutdown(wait=True)
+    assert most == 1 and done == ["note", "broken", "audio", "vod"]
+
+
 needs_ffmpeg = pytest.mark.skipif(
     not (shutil.which("ffmpeg") and shutil.which("ffprobe")), reason="ffmpeg is not installed"
 )
@@ -320,7 +387,7 @@ def make_media(tmp_path: Path, name: str, args: list[str]) -> bytes:
 
 
 @needs_ffmpeg
-def test_a_vod_gets_a_review_copy_thumbnails_transcript_and_markers(
+def test_a_vod_gets_a_review_copy_thumbnail_transcript_and_markers(
     client: TestClient, db_session: Session, tmp_path: Path, test_settings: Path
 ) -> None:
     content = make_media(tmp_path, "scrim.mkv", [
@@ -332,13 +399,93 @@ def test_a_vod_gets_a_review_copy_thumbnails_transcript_and_markers(
     assert source.status == "ready", source.error
     assert source.duration_seconds == 65
     assert (test_settings / source.review_key).stat().st_size > 0
-    assert (test_settings / source.thumbs_key).stat().st_size > 0
+    assert (test_settings / source.poster_key).read_bytes().startswith(b"\xff\xd8\xff")
     transcript = db_session.scalar(select(Transcript).where(Transcript.source_id == source.id))
     assert transcript is not None and "Orianna" in transcript.text
     cards = insights_of(db_session, source_id)
     assert len(cards) == 3 and all(c.vod_seconds is not None for c in cards)
     markers = db_session.scalar(select(func.count()).select_from(VodMarker).where(VodMarker.source_id == source.id))
     assert markers == 3
+
+
+@needs_ffmpeg
+def test_a_vod_that_cannot_be_encoded_plays_its_original_streams(
+    client: TestClient, db_session: Session, tmp_path: Path, test_settings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real, ran = stages._run, []
+
+    def run(args: list[str]) -> subprocess.CompletedProcess:
+        if "libx264" in args:
+            Path(args[-1]).write_bytes(b"half a file")
+            return subprocess.CompletedProcess(args, 1, "", "")
+        ran.append(args)
+        return real(args)
+
+    monkeypatch.setattr(stages, "_run", run)
+    content = make_media(tmp_path, "scrim.mkv", ["-f", "lavfi", "-i", "testsrc=duration=5:size=320x240:rate=10"])
+    source = source_row(db_session, upload(client, content, "scrim.mkv").json()["id"])
+    assert source.status == "ready", source.error
+    assert sum("copy" in args for args in ran) == 1
+    assert stages.probe_vod(str(test_settings / source.review_key)) == pytest.approx(5, abs=0.2)
+
+
+H264 = ("-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p")
+READY = (*H264, "-profile:v", "main", "-c:a", "aac")
+
+
+def clip(tmp_path: Path, name: str, args: tuple[str, ...], size: str = "320x240", rate: int = 25, seconds: int = 4) -> bytes:
+    return make_media(tmp_path, name, [
+        "-f", "lavfi", "-i", f"testsrc=duration={seconds}:size={size}:rate={rate}",
+        "-f", "lavfi", "-i", f"sine=duration={seconds}", *args,
+    ])
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("name", ["ready.mp4", "ready.mkv"])
+def test_a_browser_ready_vod_is_not_encoded_again(
+    client: TestClient, db_session: Session, tmp_path: Path, test_settings: Path,
+    monkeypatch: pytest.MonkeyPatch, name: str,
+) -> None:
+    content = clip(tmp_path, name, READY)
+    real, ran = stages._run, []
+    monkeypatch.setattr(stages, "_run", lambda args: (ran.append(args), real(args))[1])
+    source_id = upload(client, content, name).json()["id"]
+    source = source_row(db_session, source_id)
+    assert source.status == "ready", source.error
+    assert not any("libx264" in args for args in ran)
+    assert (test_settings / source.poster_key).is_file()
+    # An MP4 plays as it is; other files are only repacked
+    assert (source.review_key is None) == (name == "ready.mp4")
+    url = client.get(f"/vods/{source_id}/playback").json()["url"]
+    played = client.get(url).content
+    assert (played == content) == (name == "ready.mp4") and played[4:8] == b"ftyp"
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize(
+    ("name", "args", "more"),
+    [
+        ("tall.mp4", READY, {"size": "1920x1080"}),
+        ("fast.mp4", READY, {"rate": 60}),
+        ("sound.mp4", (*H264, "-c:a", "mp3"), {}),
+        ("colour.mp4", ("-c:v", "libx264", "-pix_fmt", "yuv444p", "-c:a", "aac"), {}),
+        ("codec.mp4", ("-c:v", "mpeg4", "-c:a", "aac"), {}),
+        ("heavy.mp4", (*READY, "-bf", "0", "-b:v", "9M", "-minrate", "9M", "-maxrate", "9M", "-bufsize", "9M",
+                       "-x264-params", "nal-hrd=cbr"), {}),
+        ("seeking.mp4", (*READY, "-g", "9999", "-sc_threshold", "0"), {"seconds": 25}),
+    ],
+)
+def test_other_vods_still_need_a_review_copy(tmp_path: Path, name: str, args: tuple, more: dict) -> None:
+    clip(tmp_path, name, args, **more)
+    assert not stages._browser_ready(tmp_path / name, more.get("seconds", 4))
+
+
+@needs_ffmpeg
+def test_a_ready_vod_passes_the_seeking_check(tmp_path: Path) -> None:
+    clip(tmp_path, "long.mp4", READY, seconds=25)
+    assert stages._browser_ready(tmp_path / "long.mp4", 25)
+    (tmp_path / "broken.mp4").write_bytes(b"not a video")
+    assert not stages._browser_ready(tmp_path / "broken.mp4", 25)
 
 
 @needs_ffmpeg

@@ -2,6 +2,7 @@ import { AskAIError, AskRequestSchema, fetchAiQuota, getAskAI, runAsk } from "..
 import { isStaff, type MemberRole } from "../../../lib/roles.ts";
 
 const NO_STORE = { "Cache-Control": "no-store" };
+const VIEW_AS = "X-Ryze-View-As";
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 
 function logAskFailure(error: unknown): void {
@@ -23,10 +24,10 @@ function logAskFailure(error: unknown): void {
 }
 
 /** The member's role from /me, or a response to send back when the session is not valid. */
-async function memberRole(authorization: string): Promise<{ role: MemberRole | null } | Response> {
+async function memberRole(authorization: string, viewAs: string | null): Promise<{ role: MemberRole | null } | Response> {
   try {
     const response = await fetch(`${API_BASE_URL}/me`, {
-      headers: { Accept: "application/json", Authorization: authorization },
+      headers: { Accept: "application/json", Authorization: authorization, ...(viewAs && { [VIEW_AS]: viewAs }) },
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });
@@ -53,7 +54,8 @@ export async function GET(request: Request): Promise<Response> {
     return Response.json({ detail: "A signed-in session is required." }, { status: 401, headers: NO_STORE });
   }
 
-  const member = await memberRole(authorization);
+  const viewAs = request.headers.get(VIEW_AS);
+  const member = await memberRole(authorization, viewAs);
   if (member instanceof Response) return member;
   const staff = isStaff(member.role);
 
@@ -61,7 +63,7 @@ export async function GET(request: Request): Promise<Response> {
     const ai = getAskAI();
     const [status, aiQuestions] = await Promise.all([
       staff ? ai.getStatus() : null,
-      fetchAiQuota(authorization),
+      fetchAiQuota(authorization, { viewAs }),
     ]);
     return Response.json(
       {
@@ -103,7 +105,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const answer = await runAsk(payload.data.question, authorization, getAskAI(), {}, payload.data.chat_id ?? null);
+    const answer = await runAsk(payload.data.question, authorization, getAskAI(), { viewAs: request.headers.get(VIEW_AS) }, payload.data.chat_id ?? null);
     return Response.json(answer, { headers: NO_STORE });
   } catch (error) {
     logAskFailure(error);

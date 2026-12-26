@@ -207,6 +207,24 @@
   }
 }
 
+/* A full-screen VOD covers the page: what's behind doesn't scroll or take focus. */
+html:has([data-fullscreen]) {
+  overflow: hidden;
+
+  & [data-shell] {
+    visibility: hidden;
+  }
+}
+
+/* Home still scrolls, but without a scrollbar appearing once its cards have loaded. */
+html:has([data-home]) {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* Translucent bars that content scrolls under. */
 @utility frosted {
   background-color: color-mix(in srgb, var(--bg) 92%, transparent);

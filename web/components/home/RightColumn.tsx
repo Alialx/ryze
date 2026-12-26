@@ -135,14 +135,14 @@ export function AskRyzeCard() {
   const { ask } = useAsk();
   const suggestions = useAskSuggestions();
   return (
-    <section aria-label="Ask Ryze" className="flex flex-col gap-3 rounded-card bg-white p-4">
+    <section aria-label="Ask Ryze" className="flex flex-col gap-3 rounded-card border border-separator bg-card p-4 shadow-card">
       <div className="flex flex-wrap gap-2">
         {suggestions.map((question) => (
           <button
             key={question}
             type="button"
             onClick={() => ask(question)}
-            className="rounded-full bg-white px-3 py-1.5 text-left text-xs text-purple-strong transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-brain-light focus-visible:outline-none"
+            className="rounded-full bg-brain-light px-3 py-1.5 text-left text-xs text-purple-strong transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none"
           >
             {question}
           </button>

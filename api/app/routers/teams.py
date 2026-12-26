@@ -16,6 +16,7 @@ from app.permissions import require
 from app.routers.me import me_out
 from app.schemas import InviteOut, MemberOut, MemberRoleIn, MeOut
 from app.services import ask_chat
+from app.services.demo import is_demo
 from app.services.images import DEFAULT_AVATAR, image_url, read_image, store_image, team_logo_prefix
 from app.services.invites import INVITE_ROLES, InviteRole, current_invite, invite_url, issue_invite
 
@@ -23,6 +24,7 @@ router = APIRouter(prefix="/teams", tags=["teams"])
 
 UserId = Annotated[uuid.UUID, Depends(current_user_id)]
 TeamManager = Annotated[Member, Depends(require("manage_team"))]
+TeamInviter = Annotated[Member, Depends(require("invite_members"))]
 TEAM_NAME_MAX = 60
 # Claims must be redeemed by the team creator within 30 minutes.
 CLAIM_LIFETIME = timedelta(minutes=30)
@@ -40,6 +42,7 @@ def member_out(member: TeamMember) -> MemberOut:
         display_name=member.display_name,
         avatar_url=image_url(member.avatar_url),
         role=member.role,
+        is_demo=is_demo(member),
     )
 
 
@@ -48,7 +51,7 @@ def invite_out(invite: TeamInvite, token: str) -> InviteOut:
 
 
 @router.post("", response_model=MeOut, status_code=201)
-async def create_team(
+def create_team(
     user_id: UserId,
     name: Annotated[str, Form()],
     logo: UploadFile | None = None,
@@ -58,7 +61,7 @@ async def create_team(
     team_name = " ".join(name.split())
     if not 1 <= len(team_name) <= TEAM_NAME_MAX:
         raise HTTPException(422, f"Team name must be 1 to {TEAM_NAME_MAX} characters")
-    image = await read_image(logo) if logo is not None else None
+    image = read_image(logo) if logo is not None else None
     if db.scalar(select(TeamMember.id).where(TeamMember.user_id == user_id)):
         raise HTTPException(409, "You're already in a team")
 
@@ -152,6 +155,8 @@ def team_member_or_404(db: Session, team_id: uuid.UUID, user_id: uuid.UUID) -> T
     )
     if target is None:
         raise HTTPException(404, "Member not found")
+    if is_demo(target):
+        raise HTTPException(409, "Demo teammates can't be changed or removed")
     return target
 
 
@@ -204,8 +209,8 @@ def remove_member(
 
 
 @router.get("/{team_id}/invites", response_model=list[InviteOut])
-def list_invites(team_id: uuid.UUID, member: TeamManager, db: Session = Depends(get_db)) -> list[InviteOut]:
-    """One active link per role, created when missing or expired."""
+def list_invites(team_id: uuid.UUID, member: TeamInviter, db: Session = Depends(get_db)) -> list[InviteOut]:
+    """One active link per role, created when missing or expired. Coaches may copy them too."""
     own_team(member, team_id)
     links = [invite_out(*current_invite(db, team_id, role, member.user_id)) for role in INVITE_ROLES]
     db.commit()

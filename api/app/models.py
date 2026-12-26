@@ -155,9 +155,10 @@ class Source(Base):
         String(10), nullable=False, default="local", server_default="local"
     )
     object_key: Mapped[str] = mapped_column(String(1000), nullable=False)
-    # VODs only: the 720p review copy and the thumbnail sprite
+    # VODs only: the 720p review copy, the timeline's previews (unused so far), and the picture on its tile
     review_key: Mapped[str | None] = mapped_column(String(1000))
     thumbs_key: Mapped[str | None] = mapped_column(String(1000))
+    poster_key: Mapped[str | None] = mapped_column(String(1000))
     duration_seconds: Mapped[int | None] = mapped_column(Integer)
     # Finds files that were already uploaded
     quick_hash: Mapped[str | None] = mapped_column(String(64))
@@ -316,8 +317,26 @@ class VodDrawing(Base):
     )
     seconds: Mapped[int] = mapped_column(Integer, nullable=False)
     label: Mapped[str | None] = mapped_column(String(500))
+    # Each shape has an id and its author's id and name; see app/services/drawing.py
     shapes: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_by_name: Mapped[str | None] = mapped_column(String(60))
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class Board(Base):
+    """A blank whiteboard for brainstorming, with the same shapes as a VOD drawing."""
+
+    __tablename__ = "boards"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    team_id: Mapped[uuid.UUID] = team_fk()
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    shapes: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_by_name: Mapped[str | None] = mapped_column(String(60))
     created_at: Mapped[datetime] = created_at_col()
 
 

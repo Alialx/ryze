@@ -39,6 +39,7 @@ The demo must show one complete loop: drop a file, watch it become insight cards
 - Public landing page with the AsciiBrain hero animation
 - Access codes: anonymous sign-in plus a shared code; each distinct account creates its own pre-seeded team
 - Head coach, coach, analyst and player roles, role-specific invite links, and upload limits on the hosted demo
+- Whiteboard: live team drawing on VOD frames and on blank boards, with name tags showing who drew what
 - Seed data so the demo works offline
 
 ### Stretch (only after the MVP loop works)
@@ -60,7 +61,7 @@ The demo must show one complete loop: drop a file, watch it become insight cards
 
 ## Design system
 
-Ryze uses a light, calm dashboard style taken from the Huddly and Kintsugi references: a near-white page, white rounded cards, black text and black pill buttons. Purple is the accent, lavender tints take the place of neutral greys, and pale blues mark schedules and statuses. Fills are solid throughout the UI; the supplied avatar illustrations are the exception and retain their gradients. The VOD review screen is the one dark screen; the Up next card on Home is the one dark card.
+Ryze uses a light, calm dashboard style taken from the Huddly and Kintsugi references: a near-white page, white rounded cards, black text and black pill buttons. Purple is the accent, lavender tints take the place of neutral greys, and pale blues mark schedules and statuses. Fills are solid throughout the UI; the supplied avatar illustrations are the exception and retain their gradients. Every screen is light, VOD review included; the Up next card on Home is the one dark card.
 
 ### Typography
 
@@ -78,16 +79,16 @@ Ryze uses a light, calm dashboard style taken from the Huddly and Kintsugi refer
 | `--card` | `#FFFFFF` | Cards |
 | `--text` | `#111111` | Primary text |
 | `--muted` | `#66627C` | Secondary text and disabled labels; a purple-tinted grey |
-| `--faint` | `#75718B` | Small labels and notes in the Ask Ryze chat; on white only. On the dark VOD screen it is the same as `--muted` |
-| `--border` | `#918DAF` | Edges of inputs and outline buttons, where the edge shows the control; the dark VOD screen uses `#686B77` |
-| `--separator` | `#E6E4F3` | Card edges, bar edges and list dividers; never the only sign of a control. The dark VOD screen uses `#2A2C32` |
-| `--primary` | `#111111` | Main buttons and avatar; white text. On the dark VOD screen: `#EDEDED` with `#0E0F11` text |
+| `--faint` | `#75718B` | Small labels and notes in the Ask Ryze chat; on white only. |
+| `--border` | `#918DAF` | Edges of inputs and outline buttons, where the edge shows the control |
+| `--separator` | `#E6E4F3` | Card edges, bar edges and list dividers; never the only sign of a control |
+| `--primary` | `#111111` | Main buttons and avatar; white text |
 | `--purple` | `#5A55ED` | Small accents: links, focus indicators, selected icons, status dots |
 | `--purple-strong` | `#3E3085` | Hover and pressed state of main buttons; text on badges |
-| `--purple-soft` | `#9AA0F8` | Non-text accents, including on the dark VOD screen; not normal text |
+| `--purple-soft` | `#9AA0F8` | Non-text accents, including drawings on VODs; not normal text |
 | `--purple-tint` | `#ECEBFD` | Selected navigation, hovers, disabled buttons, chips, badges and AI suggestions |
 | `--surface-subtle` | `#F5F4FE` | Quiet fills: secondary buttons, skeletons, progress tracks |
-| `--brain-light` | `#DADFFC` | Lightest purple in the landing page brain, the bubble bar hover, the Ask Ryze card on Home, Suggested pills, change badges and date chips |
+| `--brain-light` | `#DADFFC` | Lightest purple in the landing page brain, the bubble bar hover, the question chips in the Ask Ryze card on Home, Suggested pills, change badges and date chips |
 | `--blue` | `#77ACF8` | Review events, call and meeting task tiles, the Insights stat border; non-text only |
 | `--blue-soft` | `#9BCAF8` | Weekly sync events, In progress pills |
 | `--blue-tint` | `#C3DDF8` | Scheduled and Medium pills, the Recap tile |
@@ -97,7 +98,7 @@ Ryze uses a light, calm dashboard style taken from the Huddly and Kintsugi refer
 | `--white` | `#FFFFFF` | Text and icons on `--purple` and `--purple-strong` only |
 | `--win` / `--loss` | `#22A06B` / `#E5484D` | Wins, losses, stat changes only |
 
-Solid fills only in tokens, components and pages (a test scans the web app for them), except the supplied avatar illustrations. Cards are white, except the Up next card on Home (solid `--purple-strong`) and the Ask Ryze card (solid `--brain-light`). White text and icons are used only on black, `--purple` or `--purple-strong`; on any lighter purple or blue, text and icons are `--purple-strong` (or `--purple` for icons on `--brain-light`). Green and red appear only for completed and overdue, positive and negative changes, and high priority. `--purple-strong` on `--purple-soft` is 4.45:1, below the 4.5:1 WCAG AA threshold for normal text; keep purple-soft for non-text accents and icon tiles. Disabled buttons use a solid tint with `--muted` text, not reduced opacity, so they stay legible. Every text pairing meets WCAG AA and every icon 3:1; `web/tests/design-tokens.test.mjs` checks the pairings below.
+Solid fills only in tokens, components and pages (a test scans the web app for them), except the supplied avatar illustrations. Cards are white, except the Up next card on Home (solid `--purple-strong`). White text and icons are used only on black, `--purple` or `--purple-strong`; on any lighter purple or blue, text and icons are `--purple-strong` (or `--purple` for icons on `--brain-light`). Green and red appear only for completed and overdue, positive and negative changes, and high priority. `--purple-strong` on `--purple-soft` is 4.45:1, below the 4.5:1 WCAG AA threshold for normal text; keep purple-soft for non-text accents and icon tiles. Disabled buttons use a solid tint with `--muted` text, not reduced opacity, so they stay legible. Every text pairing meets WCAG AA and every icon 3:1; `web/tests/design-tokens.test.mjs` checks the pairings below.
 
 Colour on Home, element by element:
 
@@ -106,12 +107,13 @@ Colour on Home, element by element:
 | Greeting subtitle | `--purple` text on the page |
 | Up next card | `--purple-strong` fill, white text; ASCII wave in `--purple-soft`, `--blue-tint` and `--brain-light`; Meeting brief button: `--purple-strong` fill, white border and text; Join now or Record now: white with `--purple-strong` text |
 | Get started tiles | Upload media `--purple` with a white icon; Add action item `--purple-strong` with a white icon; Recap `--blue-tint` with a `--purple-strong` icon; Whiteboard `--brain-light` with a `--purple` icon |
-| Snapshot tiles | White, with a 4px solid top border: VOD hours `--purple`, insights `--blue`, patch changes `--purple-soft`; change badge `--brain-light` with `--purple-strong` text, or danger tint with danger text when negative |
+| Drawings | Purple (`--purple` on boards, `--purple-soft` on VODs), `--blue`, and black on boards or white on VODs; never green or red. Notes are solid chips: `--purple-tint` or `--blue-tint` with `--purple-strong` text, black with white text, or white with black text. Name tags are white with a `--purple-soft` edge and `--purple-strong` text |
+| Snapshot tiles | White with no border; change badge `--brain-light` with `--purple-strong` text, or danger tint with danger text when negative |
 | Task type tiles | Message `--purple`, call and meeting `--blue`, review `--purple-strong`, note `--purple-soft`; white icons on the two dark purples, `--purple-strong` icons on the others |
 | Status pills | Suggested `--brain-light`, Scheduled `--blue-tint`, In progress `--blue-soft`, all with `--purple-strong` text; Completed success tint; Overdue danger tint |
 | Priority pills | High danger tint; Medium `--blue-tint` with `--purple-strong` text; Low `--bg` with `--low-text` and a hairline `--separator` border |
 | Highlights | Date chip `--brain-light` with `--purple-strong` text; `--purple` check-circle icons |
-| Ask Ryze card | `--brain-light` fill; question chips white with `--purple-strong` text; the pill white with a `--purple-soft` border |
+| Ask Ryze card | White, like the other cards; question chips `--brain-light` with `--purple-strong` text; the pill white with a `--purple-soft` border |
 
 Event types, as a 3px solid left bar in the schedule. The type is always written next to the time, so colour is never the only cue:
 
@@ -123,7 +125,7 @@ Event types, as a 3px solid left bar in the schedule. The type is always written
 | 1:1 | `--purple-soft` (#9AA0F8) |
 | Weekly sync | `--blue-soft` (#9BCAF8) |
 
-Dark VOD screen: background `#0E0F11`, cards `#17181B`, text `#EDEDED`; preserve the dark surfaces and use `--purple-soft` for visible accents. GRID timeline markers are pale lavender (`--purple-tint`) and note markers are purple (`--purple`). Keep green and red exclusively for win/loss information.
+VOD review screen: light, like the rest of the app. The header has a back arrow to the Whiteboard page's VODs, the VOD's name, the date it was uploaded and its tags as `--brain-light` pills. GRID timeline markers are pale lavender (`--purple-tint`) with a `--purple-soft` edge and note markers are purple (`--purple`). Keep green and red exclusively for win/loss information.
 
 ### Shapes and spacing
 
@@ -135,7 +137,7 @@ Dark VOD screen: background `#0E0F11`, cards `#17181B`, text `#EDEDED`; preserve
 
 ### Layout
 
-- Bubble bar (`BubbleBar`): a floating vertical pill on the left, vertically centred, 16px from the edge; white, hairline border, soft shadow, fully rounded. Icon-only 40px round buttons: Home, Library, VODs, Players, Opponents, Insights, then after a gap Settings and Sign out. Active is a `--purple` circle with a white icon; hover is `--brain-light` with a `--purple-strong` icon. Every button has a tooltip, an aria-label and a focus ring
+- Bubble bar (`BubbleBar`): a floating vertical pill on the left, vertically centred, 16px from the edge; white, hairline border, soft shadow, fully rounded. Icon-only 40px round buttons (36px on phones, so they all fit): Home, Library, Players, Opponents, Whiteboard (also active on a VOD's page), Insights, then after a gap Settings and Sign out. Active is a `--purple` circle with a white icon; hover is `--brain-light` with a `--purple-strong` icon. Every button has a tooltip, an aria-label and a focus ring
 - Players and Opponents open a popover beside the bar listing them (with lane icons for players), with View all, which opens the matching Library folder. The player role does not see Settings or Insights
 - Below 768px the bubble bar is a floating horizontal pill at the bottom of the screen, centred, 16px up; its tooltips and popovers open upwards. Pages leave room at the bottom so nothing sits under it
 - Header, inside the page on the same background with no border: the horizontal logo (28px) linking to `/app`, the Ask Ryze pill in the centre (up to 560px), then notifications and the avatar menu (picture, display name, server-assigned role, team and sign out; no role switch). Below 768px the logo and icons share the first row and the pill takes a full-width row under them. On Home the header is only the logo and the actions: its Ask Ryze pill sits in the right column
@@ -145,7 +147,8 @@ Dark VOD screen: background `#0E0F11`, cards `#17181B`, text `#EDEDED`; preserve
 - A slim "Ask Ryze" tab on the right edge of every app page (tablet and up) opens the chat; the pill and the Home Ask Ryze card ask into the same chat
 - Content sits beside the bubble bar (96px left padding from 768px up), up to 1440px wide and centred. Each page starts with its own heading block; Home greets by time of day ("Good morning", "Good afternoon" or "Good evening", then "Coach" or the player's name), with a `--purple` subtitle of real counts: "{n} due today · {n} open action items · {n} to review", leaving out any part that is 0
 - Home layout: two columns from 1024px up, the main column about 2/3 and the right column about 1/3, with 24px gaps everywhere; below 1024px the right column stacks under the main one. The main column's top lines up with the right column's Highlights heading. Cards are compact, with no large empty boxes
-- Home main column, top to bottom: greeting; Up next card; Get started (4 equal action cards); Dashboard snapshot (3 stat tiles) for coaches or For you for players; the tasks table
+- Home main column, top to bottom: greeting; Up next card; Get started (4 equal action cards); Dashboard snapshot (3 stat tiles) for coaches or For you for players; the tasks table, which stacks each task on narrow screens instead of scrolling sideways; what a task relates to shows under its text
+- Home scrolls without showing a scrollbar
 - Home right column, top to bottom: Highlights; Schedule; the Ask Ryze card, sticky at the bottom of the column from 1024px up so it is always in reach while scrolling
 - Processing tray: a floating card at the bottom right on desktop, and above the bubble bar on phones; collapsible, one row per file
 - Player roles are shown with lane position icons (`RoleIcon`), PNGs in `web/public/brand/lane-positions/`. Game icons like these are allowed; Riot Games branding is not
@@ -169,7 +172,9 @@ Dark VOD screen: background `#0E0F11`, cards `#17181B`, text `#EDEDED`; preserve
 - A rejected code shakes once and explains why; an accepted code opens Create team for a new account
 - Create team, profile and invite setup lead to the pre-seeded dashboard; leaving the invite step completes the code use
 - A returning account resumes unfinished setup or opens its existing team; a member of another team must use an invite from that team's head coach
-- `/join/:token` previews the team and fixed role, then collects a profile; players also choose an available roster entry
+- `/join/:token` previews the team and fixed role, then collects a profile; players also choose an available roster entry. Opened by someone already in the team with another role, it says so and suggests a private window, with View as for head coaches
+- View as: the avatar menu lets a head coach become the team's Demo coach, Demo analyst or demo player (named after the first roster player with action items), per tab, so drawings, uploads and Ask chats are saved as that person. Demo teammates are labelled Demo in Members, can't be changed or removed, don't take a roster entry and share the head coach's AI question limit. It comes with a "Viewing as" bar and Back to head coach. This is how judges try every role with one code
+- Signing out asks first, since an anonymous account can't be opened again
 
 ### Motion
 
@@ -182,6 +187,14 @@ Dark VOD screen: background `#0E0F11`, cards `#17181B`, text `#EDEDED`; preserve
 - AI-written text is muted (`--muted`) until a coach approves it; approved text turns black
 - Every AI answer shows numbered citations and a sources list; file citations open the Library entry point or seek a VOD to the cited timestamp, and unlinked action-item citations open the task row
 - Dragging a file anywhere shows a full-page drop overlay
+- Whiteboard: tools are Point, Move, Pen, Arrow, Circle, Text and Eraser, with Undo (Ctrl Z or ⌘Z) for what you did: adding, moving or erasing (pictures and teammates' shapes don't come back). Point only points: it shows who made a shape. Move, a hand, drags any line, note or picture, whoever made it, and everyone sees it land. The eraser is round and erases whole shapes as it glides over them; a picture goes only when the stroke touched nothing else. Each finished shape saves itself and appears live on teammates' screens; strokes in progress, cursors and video playback are not shared
+- Drawing on a VOD pauses it on a whole second, and playing puts the drawing away. Teammates drawing on the same second join one drawing
+- Saved drawings are listed in the Notes panel beside the video, which scrolls. Double-click a name to rename it in place; each row's menu also has Rename, and Delete for those who may
+- Full screen, from the button on the video controls, shows only the video, the drawing tools and Notes, in white. The button or Escape leaves it
+- Boards have full screen too, showing only the tools and the board
+- In full screen the tools stand upright on the right: beside the board, or between the video and Notes. They take two columns on short screens
+- Boards take pasted pictures and text, with Ctrl V or ⌘V, or the Paste button. They land at the pointer, or in the middle. Pictures sit under the lines and are shrunk to 2 MB in the browser; a board holds 20. Text becomes a note of up to 1,000 characters
+- Name tags: pointing at a shape shows its author's picture and name; a teammate's new shape shows its tag for about 3 seconds; Show names shows every tag, one per person per area. Notes always carry the author's picture. Someone who left the team keeps their name, with initials
 - Processing tray shows each file's stage: Uploading, Transcribing, Reading, Tagging, Ready, Stored (kept without processing), or Failed
 - Copy: sentence case, short labels, no exclamation marks
 
@@ -197,13 +210,13 @@ A Next.js frontend talks to a Python FastAPI backend that runs the processing pi
 | Sign-in | Supabase Auth (anonymous sign-ins); access codes are redeemed by a Postgres function; FastAPI verifies the Supabase token |
 | Backend | Python 3.11+, FastAPI, SQLAlchemy 2, Alembic, managed with uv |
 | Database | Supabase (hosted Postgres 16 + pgvector), session pooler connection; browsed in IntelliJ's Database tool |
-| Media | ffmpeg (audio extraction, 720p review copies, thumbnail sprites, splitting) |
+| Media | ffmpeg (audio extraction, 720p review copies, VOD thumbnails, splitting) |
 | Speech-to-text | `Transcriber` interface: stub, then sherpa-onnx with Parakeet (local, free); Deepgram as optional cloud option |
 | LLM (pipeline tagging) | `LLM` interface: stub, then OpenRouter model for splitting and tagging |
 | Ask Ryze | Next.js server-side `AskAI` interface, local stub by default. Each question is first read locally, with no model (`lib/ask-question.ts`): greetings get example questions; task questions and lookups are answered straight from the matching records; only questions that ask Ryze to summarise, explain, compare or advise go to the model. FastAPI retrieves permission-visible records in one call: it recognises player and opponent names and role words, resolves "last debrief" and similar to the newest matching file, ranks by keyword matches and returns at most 10 records, with the member's AI quota and any cached answer. AI questions are limited per member per UTC day (`ASK_AI_QUESTIONS_PER_DAY`, default 2), reserved before the call and given back when the provider fails; record answers are unlimited. Model answers are cached per member, question and evidence for `ASK_CACHE_MINUTES`. Questions are asked in a chat saved per member. Task questions stand alone; a lookup or AI question that names no player, opponent or file carries on with the chat's last ones (ids re-checked against what the member may see), and AI questions also give the model the chat's last 3 turns, cut short, as context only; a cached answer must match those turns too. In a chat, a bare "why?" or "how do we fix it?" counts as an AI question. OpenRouter gets one grounded request with the main model and fallbacks, sent in groups of three (OpenRouter's limit) |
 | Embeddings | `Embedder` interface: stub, then fastembed (local, 384 dimensions) |
 | Images and notebook photos | `OCR` interface: stub, then a vision model through OpenRouter, Tesseract offline |
-| File parsing | pypdf (PDF), pandas + openpyxl (CSV/XLSX), Markdown as text (Notion export) |
+| File parsing | pypdf (PDF), Python's csv (CSV), openpyxl (XLSX), Markdown as text (Notion export) |
 | File storage | Cloudflare R2 (private bucket, presigned URLs, direct browser multipart uploads); local folder for dev |
 | Integrations (stretch) | Google Calendar API; Discord webhook |
 
@@ -224,7 +237,7 @@ ryze/
   api/                      FastAPI backend, managed with uv
     pyproject.toml
     alembic.ini
-    alembic/versions/       0001_initial … 0015_ask_turns
+    alembic/versions/       0001_initial … 0016_whiteboards
     app/
       main.py
       config.py             pydantic-settings, USE_STUBS
@@ -247,6 +260,8 @@ ryze/
         players.py          /players
         opponents.py        /opponents
         vods.py             /vods/{id}/playback
+        drawings.py         /vods, /drawings: drawings on VOD frames, with a live stream
+        boards.py           /boards: blank boards, with a live stream
         me.py               /me, profile, tour
         teams.py            /teams, finish, members, invites
         invites.py          public /invites/{token} preview and redeem
@@ -263,6 +278,7 @@ ryze/
         ask_retrieval.py    permission-filtered retrieval: names, latest file, ranking and citation evidence
         ask_usage.py        AI questions per member per day, and cached model answers
         ask_chat.py         saved Ask Ryze chats: turns, follow-up scope and recent turns for the model
+        drawing.py          shapes, versions and live updates for drawings and boards
         images.py           avatar uploads
         invites.py          invite tokens
     scripts/
@@ -286,7 +302,8 @@ ryze/
         layout.tsx          shell: bubble bar, header, drop overlay, processing tray
         page.tsx            Home
         library/            Library and [folder] (placeholder)
-        vods/[id]/          VOD review (placeholder)
+        vods/[id]/          VOD review: player and drawings (timeline, events and notes are placeholders)
+        whiteboard/         Whiteboard: VODs and Boards tabs, and boards/[id]
         players/[id]/       Player (placeholder)
         opponents/[id]/     Opponent (placeholder)
         insights/           Insights (placeholder)
@@ -302,6 +319,9 @@ ryze/
       home/                 HomeGreeting, UpNextCard, GetStarted, DashboardSnapshot, TasksTable, TaskDialog, AddEventDialog, MeetingBriefPanel, RightColumn
       shell/                RequireSession, BubbleBar, TopBar, AskPill (model/quota popover), AskPanel, AvatarMenu, Tour, DropOverlay, ProcessChoiceDialog, ProcessingTray, UploadProvider
       settings/             MembersSection
+      drawing/              DrawingSurface, DrawingToolbar, name tags, useCanvas (live updates), useFullscreen
+      vod/                  VodReview, VodPlayer, VodNotes
+      whiteboard/           WhiteboardHome, VodTiles, BoardEditor, BoardImage
       avatars/              AvatarArt
       ui/                   shadcn components and the segmented control
       RoleIcon, Placeholder, GroupedList, EntityTitle, StorageUsage
@@ -309,6 +329,7 @@ ryze/
       api.ts                typed API client and query keys
       ask-ai.ts             AskAI interface, StubAskAI and OpenRouterAskAI, and the Ask flow (server only)
       ask-question.ts       reads a question with no model: help, tasks, lookup or AI, and its search filters
+      drawing.ts            whiteboard shapes, hit testing, name tags and live changes
       supabase.ts           Supabase client, for sign-in and access codes only
       session.ts            access token, member role from `/me`, redeeming a code
       uploads.ts            quick hash and multipart upload flow
@@ -321,7 +342,7 @@ ryze/
     tests/                  node --test: design tokens, Ask, uploads, roles, home, landing
 ```
 
-Still to come from the steps below: `routers/insights.py` and `routers/share.py`, `cards/` (InsightCard, StatTile, FolderCard) and `vod/` (VodPlayer, PhaseTabs, Timeline, EventsRail, NotesPanel) components.
+Still to come from the steps below: `routers/insights.py` and `routers/share.py`, `cards/` (InsightCard, StatTile, FolderCard) and the rest of `vod/` (PhaseTabs, Timeline, EventsRail, NotesPanel) components.
 
 ## Data model
 
@@ -333,12 +354,13 @@ Everything the team drops in is a `source`; the pipeline turns each source into 
 | `players` | team\_id, ign, role (top, jungle, mid, bot, support) | Placeholder names like "Player Top" |
 | `opponents` | team\_id, name, region | Fictional names like "Team Alpha" |
 | `events` | team\_id, type (scrim, match, review, one\_on\_one, weekly\_sync), title, opponent\_id, starts\_at, ends\_at, meeting\_url, participant\_player\_ids, gcal\_event\_id | Calendar entries; uploads link to one. Without a title, the type and opponent make one ("Scrim vs Team Alpha") |
-| `sources` | team\_id, kind (vod, audio, pdf, image, note, sheet), filename, title, description, tags, storage\_backend (local, r2), object\_key, review\_key, thumbs\_key, mime, size\_bytes, duration\_seconds, quick\_hash (unique per team), upload\_id, status (uploading, queued, processing, ready, stored, failed), stage, error, event\_id, uploaded\_by, uploaded\_by\_user\_id, player\_id | One row per dropped file; stable uploader ID controls analyst access; player\_id is the player it is about; quick\_hash finds files already uploaded |
+| `sources` | team\_id, kind (vod, audio, pdf, image, note, sheet), filename, title, description, tags, storage\_backend (local, r2), object\_key, review\_key, thumbs\_key, poster\_key, mime, size\_bytes, duration\_seconds, quick\_hash (unique per team), upload\_id, status (uploading, queued, processing, ready, stored, failed), stage, error, event\_id, uploaded\_by, uploaded\_by\_user\_id, player\_id | One row per dropped file; stable uploader ID controls analyst access; player\_id is the player it is about; quick\_hash finds files already uploaded |
 | `transcripts` | team\_id, source\_id, text, segments (JSON: start, end, text) | Audio and VOD only |
 | `insights` | team\_id, source\_id, text, summary, player\_ids, opponent\_id, phase (draft, early, mid, late), topic, vod\_seconds, author (ai, human), status (suggested, approved), visibility (team, staff\_only), embedding vector(384) | The card people see |
 | `action_items` | team\_id, insight\_id (empty for tasks added by hand), player\_id, text, due\_date, source (coach, ai), status (suggested, scheduled, in\_progress, completed, dismissed), priority (high, medium, low), kind (message, call, meeting, review, note), event\_id, opponent\_id, source\_id, created\_by | The Home tasks table: action items from debriefs, tasks coaches add, and AI-suggested to-dos (status suggested until a coach approves or dismisses them). Overdue is not stored: due before today and not completed |
 | `vod_markers` | team\_id, source\_id, seconds, kind (event, note), label, insight\_id | Dots on the VOD timeline |
-| `vod_drawings` | team\_id, source\_id, seconds, label, shapes (JSON), created\_by | Saved drawings on a VOD frame |
+| `vod_drawings` | team\_id, source\_id, seconds, label, shapes (JSON), version, created\_by, created\_by\_name | Saved drawings on a VOD frame. Each shape has an id and its author's id and name, set from the sign-in; positions are fractions of the frame. version goes up with every change |
+| `boards` | team\_id, title, shapes (JSON), version, created\_by, created\_by\_name | Blank boards for brainstorming, with the same shapes |
 | `glossary_terms` | team\_id, term (unique per team), aliases (list) | Esports dictionary for transcript correction |
 | `access_codes` | code\_hash, label, uses, nullable max\_uses, expires\_at, revoked | Only a bcrypt hash is stored; one code can create separate teams for multiple accounts; null max\_uses means unlimited |
 | `access_code_claims` | code\_id, unique user\_id, claimed\_at, unique nullable team\_id, redeemed\_at | One claim and at most one team per user; a completed setup counts as a use |
@@ -357,7 +379,7 @@ Access codes live in the database, not in FastAPI:
 
 `POST /teams` copies the template for the user's active claim and creates its `head_coach` membership. `POST /teams/{id}/finish` increments code usage once when onboarding ends. RLS is on for every table with no policies, so the browser reads and writes data only through FastAPI.
 
-Object keys in storage: `sources/{source_id}/original.{ext}`, `vods/{source_id}/review.mp4`, `vods/{source_id}/thumbs.jpg`.
+Object keys in storage: `sources/{source_id}/original.{ext}`, `vods/{source_id}/review.mp4`, `vods/{source_id}/poster.jpg`. `thumbs_key` is unused: nothing makes timeline previews until the timeline needs them.
 
 Topics are a fixed list to start: laning, vision, objectives, teamfight, rotation, draft, communication, mental.
 
@@ -372,14 +394,16 @@ Each page starts with placeholder content from seed data; a placeholder is any b
 | `/` | Landing | Hero with the AsciiBrain, how it works, demo video, coaches and players, footer |
 | `/access` | Access and onboarding | Anonymous sign-in, code, Create team, profile and invite links; each distinct account using a shared code gets its own pre-seeded team |
 | `/join/:token` | Join team | Previews the fixed role, collects a profile and, for players, an available roster entry |
-| `/app` | Home | Two columns. Main: greeting with a summary of real counts; Up next hero card (next event of any type, participants, Meeting brief, and Join now or Record now); Get started (Upload media, Add action item, Recap, Whiteboard; for players: Voice note, My action items, Recap, Watch VODs); Dashboard snapshot (VOD hours processed, insights captured this week, patch changes) or For you for players; tasks table (action items plus AI-suggested to-dos, with filters, views and search). Right: Highlights from the last debrief; this week's schedule; Ask Ryze card |
+| `/app` | Home | Two columns. Main: greeting with a summary of real counts; Up next hero card (next event of any type, participants, Meeting brief, and Join now or Record now); Get started (Upload media, Add action item, Recap, Whiteboard; for analysts: Voice note, Recap, Whiteboard, Insights; for players: Voice note, My action items, Recap, Watch VODs); Dashboard snapshot (VOD hours processed, insights captured this week, patch changes) or For you for players; tasks table (action items plus AI-suggested to-dos, with filters, views and search). Right: Highlights from the last debrief; this week's schedule; Ask Ryze card |
 | `/app/library` | Library | Folder cards: Scrims, Matches, Opponents, Players, Draft, Patch notes; right info panel with tags and linked files |
 | `/app/library/[folder]` | Folder | Source list with status, filters by kind, player, opponent, topic |
-| `/app/vods/[id]` | VOD review (dark) | Video player; phase tabs (Draft, Early, Mid, Late); timeline with event and note markers; events list on the right; notes panel with add-note at current time |
+| `/app/vods/[id]` | VOD review | Name, upload date and tags; video player with full screen; phase tabs (Draft, Early, Mid, Late); timeline with event and note markers; events list on the right; Notes panel on the right with saved drawings, and later typed notes with add-note at current time |
+| `/app/whiteboard` | Whiteboard | The home for every VOD; there is no separate VODs page, and `/app/library/vods` redirects here. Two tabs. VODs: a tile for each uploaded VOD with a still from the video, its length, title, upload date, number of notes, description and tags; a VOD's drawings are inside it, under Notes. Boards: the team's blank boards, with New board. Open to every role |
+| `/app/whiteboard/boards/[id]` | Board | A white 16:9 board with the drawing tools, live for the whole team |
 | `/app/players/[id]` | Player | Insights and action items tagged to this player; 1:1 prep view |
 | `/app/opponents/[id]` | Opponent | Everything saved about this opponent; prep brief |
 | `/app/insights` | Insights | Review queue of suggested cards; recurring topics; action-item progress per player |
-| `/app/settings` | Settings | Glossary editor; speech-to-text engine; integrations (Google Calendar, Discord) as placeholders; storage usage; head-coach-only Members section with member management and invite links |
+| `/app/settings` | Settings | Glossary editor; speech-to-text engine; integrations (Google Calendar, Discord) as placeholders; storage usage; Members section with invite links: head coaches manage members and reset links, coaches see members and copy links |
 
 ### Shared components
 
@@ -391,14 +415,14 @@ Each page starts with placeholder content from seed data; a placeholder is any b
 
 ### API endpoints
 
-Every protected endpoint needs a Supabase access token (`Authorization: Bearer`) and returns only the caller's team data. The API reads the role from `team_members`; `X-Ryze-Role` is not used. Another team's ids return 404. Public invite preview is token-gated; local-storage routes use a signed, expiring URL because video tags and direct uploads cannot send headers. Redeeming a code is a Supabase function, not an endpoint.
+Every protected endpoint needs a Supabase access token (`Authorization: Bearer`) and returns only the caller's team data. The API reads the role from `team_members`; `X-Ryze-Role` is not used. `X-Ryze-View-As` (coach, analyst or player) lets a head coach act with that role's access; it is ignored for everyone else, so it can only lower access. The request then acts as that role's demo teammate: a `team_members` row with its own name and picture and no sign-in, added when first needed (`services/demo.py`). Another team's ids return 404. Public invite preview is token-gated; local-storage routes use a signed, expiring URL because video tags and direct uploads cannot send headers. Redeeming a code is a Supabase function, not an endpoint.
 
 | Method and path | Purpose | Stub behaviour |
 | --- | --- | --- |
 | `GET /health` | Health check | Returns ok |
 | `POST /uploads/init` | `{filename, title?, description?, tags?, size_bytes, mime, quick_hash, player_id?}`: creates a source and returns upload\_id, part size (16 MB) and a PUT URL per part; returns the existing source if quick\_hash matches | Same flow; with local storage, part URLs point at the API |
 | `POST /uploads/complete` | `{source_id, parts: [{part_number, etag}], process}`: joins parts. With `process` true (the default) it queues processing; only head coaches and coaches may send false to store without processing | Runs stub pipeline |
-| `POST /uploads/abort` | `{source_id}`: cancels the upload and marks the source failed | Same |
+| `POST /uploads/abort` | `{source_id}`: cancels the upload and marks the source failed. Each time the API starts, it does the same to uploads left unfinished for over a day | Same |
 | `PUT /uploads/{id}/parts/{n}` | Receives one part; local storage only | Writes to STORAGE\_DIR |
 | `GET /me` | User id, team, one role, display name, avatar, optional player and tour state | From database |
 | `PATCH /me/profile` | Display name and uploaded picture or placeholder path | Saves to existing Storage |
@@ -408,7 +432,7 @@ Every protected endpoint needs a Supabase access token (`Authorization: Bearer`)
 | `GET /teams/{id}/members` | Lists team members and their server-assigned roles | From database |
 | `PATCH /teams/{id}/members/{user_id}` | Head coach changes a member's role; last head coach cannot be demoted | Updates row |
 | `DELETE /teams/{id}/members/{user_id}` | Head coach removes a member; last head coach cannot be removed | Deletes row |
-| `GET /teams/{id}/invites` | Gets or creates Coach, Analyst and Player links; head coach only | From database |
+| `GET /teams/{id}/invites` | Gets or creates Coach, Analyst and Player links; head coaches and coaches | From database |
 | `POST /teams/{id}/invites/{role}/reset` | Revokes and replaces one role link; head coach only | From database |
 | `GET /invites/{token}` | Public token-gated team and role preview | From database |
 | `POST /invites/{token}/redeem` | Joins with the invite's role and saves a profile; player links require a free roster entry | From database |
@@ -432,6 +456,15 @@ Every protected endpoint needs a Supabase access token (`Authorization: Bearer`)
 | `GET /api/ask` (Next.js) | Checks the member through FastAPI. Returns the member's AI questions today; for head coaches and coaches also the models in order and the requests made today with the OpenRouter key. Never returns the key or spending details | Reports the local stub, with no AI limit |
 | `POST /api/ask` (Next.js) | Takes `{question, chat_id?}`. Reads the question locally, then: help with examples, or one `/ask/retrieve` call (which also checks the session). Tasks and lookups are answered from the records. AI questions use a cached answer if there is one, otherwise reserve an AI question and make one OpenRouter request (one more if the reply is unusable), validating the answer and its citations. AI follow-ups may include up to three recent questions and shortened answers from the member's chat as context. Saves the answered turn to the chat. Returns `answered_by` (model, records, cache or help), the model, any notice (AI limit reached, weak match), the AI quota and the chat id | `StubAskAI` answers AI questions from the retrieved evidence without using the AI limit |
 | `GET /vods/{id}/playback` | Presigned URL (1 hour) for the review copy, or the original without one | URL of the local file |
+| `GET /vods` | The team's VODs, newest first, for every role, each with a signed link to its saved thumbnail. A VOD without one gets it made in the background, once | From database |
+| `GET /drawings?vod_id=` | Saved drawings: one VOD's in time order, or the team's newest first | From database |
+| `POST /vods/{id}/drawings` | `{seconds, label?, shape}`: starts a drawing with its first shape | Creates row |
+| `GET /boards`, `POST /boards` | List blank boards, or make one (`{name?}`) | From database |
+| `GET`, `PATCH`, `DELETE /drawings/{id}` and `/boards/{id}` | Open, rename (`{name}`) or delete. Anyone renames; the creator, head coaches and coaches delete | From database |
+| `POST /drawings/{id}/shapes`, `DELETE .../shapes/{shape_id}`, and the same for boards | Add or erase one shape. Everyone draws; members erase their own shapes, head coaches and coaches any. At most 300 shapes | Updates row |
+| `PATCH /drawings/{id}/shapes/{shape_id}`, and the same for boards | Move a shape (`{x, y}` of its anchor), kept inside the frame. Everyone moves any shape; its author stays the same | Updates row |
+| `POST /boards/{id}/images`, `GET .../images/{shape_id}` | Add a pasted picture (file, id, x, y, w, h), or get a link to it that lasts an hour. Erasing it or deleting the board removes the file | Storage and row |
+| `GET /drawings/{id}/live`, `GET /boards/{id}/live` | Server-Sent Events: the whole drawing, then each change (`added`, `moved`, `removed`, `renamed`, `deleted`). Rechecks the database every 15 seconds, for changes made in another API process and members who were removed | From database |
 | `GET /vods/{id}/markers` | Event and note markers for the timeline | Seeded markers |
 | `POST /vods/{id}/notes` | Add a note at a timestamp | Creates human insight and marker |
 | `GET /stats/home?today=` | Greeting counts (due today, open action items, to review), the snapshot with last week's numbers (coaches), For you (players), Highlights from the latest debrief, and the latest VOD | From database; patch changes are seeded in `app/patch.py` (TODO: real calculation) |
@@ -504,26 +537,27 @@ Step 2. In api/, set up FastAPI with uv, SQLAlchemy 2 and Alembic. Use the psyco
 ### Step 3: Pipeline with stubs and live progress
 
 ```
-Step 3. Build the processing pipeline with stubs. services/: Transcriber, LLM, Embedder, OCR as abstract interfaces plus Stub implementations (stub transcript with timed segments, stub LLM that returns 3 insight cards with tags, stub embeddings of 384 random-but-seeded floats, stub OCR text). pipeline/stages.py: detect_kind (reuse app/media_types.py), prepare_media (below), extract (16 kHz mono audio for vod/audio, pypdf for pdf, pandas for csv/xlsx, raw text for md/txt, OCR for images), transcribe, correct_with_glossary, split_into_insights, tag, embed, save. pipeline/runner.py runs stages in a FastAPI background task, updates sources.status and stage, and publishes progress events. Uploads already exist (/uploads/init, /complete, /abort, see services/storage.py): start the pipeline from POST /uploads/complete. Implement GET /sources, GET /sources/{id}, and GET /sources/{id}/progress as Server-Sent Events. Failures set status=failed with an error message. Add tests for each stage using stubs and LocalStorage.
+Step 3. Build the processing pipeline with stubs. services/: Transcriber, LLM, Embedder, OCR as abstract interfaces plus Stub implementations (stub transcript with timed segments, stub LLM that returns 3 insight cards with tags, stub embeddings of 384 random-but-seeded floats, stub OCR text). pipeline/stages.py: detect_kind (reuse app/media_types.py), prepare_media (below), extract (16 kHz mono audio for vod/audio, pypdf for pdf, csv and openpyxl for csv/xlsx, raw text for md/txt, OCR for images), transcribe, correct_with_glossary, split_into_insights, tag, embed, save. pipeline/runner.py runs stages in a FastAPI background task, updates sources.status and stage, and publishes progress events. Uploads already exist (/uploads/init, /complete, /abort, see services/storage.py): start the pipeline from POST /uploads/complete. Implement GET /sources, GET /sources/{id}, and GET /sources/{id}/progress as Server-Sent Events. Failures set status=failed with an error message. Add tests for each stage using stubs and LocalStorage.
 
 Media processing (prepare_media), in a temp folder that is always deleted, including on failure:
 - Get the original through the Storage interface: download it from R2, or read it directly with LocalStorage.
 - Save duration_seconds from ffprobe for VODs and audio.
-- VODs: remux to MP4 if needed (-c copy) with -movflags +faststart. The remuxed file stays in the temp folder.
-- VODs: make a 720p30 review copy (H.264 CRF 23, -preset veryfast, AAC 128k, +faststart), upload it to vods/{id}/review.mp4 and set review_key. If this encode fails, upload the remuxed MP4 as review.mp4 instead.
-- VODs: make a thumbnail sprite, one frame every 30 seconds, upload it to vods/{id}/thumbs.jpg and set thumbs_key.
+- VODs that browsers already play well (H.264 8-bit 4:2:0 and AAC, up to 720p, 30 fps and 5 Mbps, with regular keyframes) are not encoded: an MP4 is played as it is, without a review copy, and other files are remuxed to MP4 (-c copy, +faststart) as review.mp4. When unsure, encode.
+- Other VODs: make a 720p30 review copy (H.264 CRF 23, -preset veryfast, AAC 128k, +faststart), upload it to vods/{id}/review.mp4 and set review_key. Only if this encode fails, remux the original to MP4 (-c copy, +faststart) and upload that as review.mp4 instead.
+- Process one VOD or recording at a time; the others stay queued. Documents and images don't wait.
+- VODs: just after upload, processed or not, save one still (640px wide, a fifth of the way in) to vods/{id}/poster.jpg and set poster_key.
 - VODs and audio: extract 16 kHz mono audio for speech-to-text. It stays in the temp folder only.
 ```
 
 - [ ] Uploading each file type through `/uploads/init` and `/uploads/complete` ends in status `ready` with insights created
-- [ ] A VOD gets a review copy and thumbnail sprite, and no temp files are left behind
+- [ ] A VOD gets a thumbnail, and a review copy unless it is already a browser-ready MP4, and no temp files are left behind
 - [ ] Progress stream shows each stage in order
 - [ ] A corrupt file ends in `failed` with a readable error
 
 Built (with stubs):
 
 - `app/services/`: `Transcriber`, `LLM`, `Embedder` and `OCR` interfaces with stubs, chosen by `USE_STUBS`. With stubs each stage pauses about `STUB_STAGE_SECONDS` so progress is visible.
-- `app/pipeline/`: `stages.py` (detect_kind, prepare_media, extract, transcribe, correct_with_glossary, split_into_insights, tag, embed, save), `runner.py` (background runs, status and stage saved at each step, readable errors, temp folder always removed) and `progress.py` (events for progress streams).
+- `app/pipeline/`: `stages.py` (detect_kind, prepare_media, extract, transcribe, correct_with_glossary, split_into_insights, tag, embed, save), `runner.py` (background runs, one video or recording at a time, status and stage saved at each step, readable errors, temp folder always removed) and `progress.py` (events for progress streams).
 - VODs and audio run detect_kind, prepare_media, transcribe, correct_with_glossary, split_into_insights, tag, embed, save. PDFs, sheets, notes and images run detect_kind, extract, then the same last five.
 - `sources.stage` holds the current stage; when a file fails, it keeps the stage that failed and `error` explains it. A file that fails processing keeps its original, still counts toward the 2 GB, and can be processed again.
 - New cards are AI-suggested and team-visible, so players see them once a coach approves. A file tagged to a player tags every card with that player. VOD cards with a time also get a note marker.
@@ -547,7 +581,7 @@ Built in parts, each planned and approved before it starts.
 
 - **Part A, landing page (built):** the app moved under `/app`; `/` is the landing page with the AsciiBrain; `/access` is the access code screen.
 - **Part B, access codes and team scoping (built):** anonymous sign-in, rate-limited code redemption, per-user claims and shared judge codes. Each distinct account using a code gets its own team; repeating in the same browser session reuses that anonymous account and resumes setup or opens its team. RLS is enabled, and FastAPI checks the membership role and team on every protected request.
-- **Part C, template team, roles and limits (built):** the "Ryze Demo" template team in `api/template/data`, built by `scripts/build_template.py`, with media added later in `api/template/media`; copies move their dates forward. The access flow creates a team, sets up the head-coach profile and offers Coach, Analyst and Player invite links. `/join/:token` fixes each invitee's role; Settings → Members is head-coach-only. There is no role picker or role switch. Permissions live in `app/permissions.py`; roles come from `team_members`, not request headers. Uploads allow 500 MB per file and 2 GB per team; analysts and players can upload only audio, images and notes, with player uploads tagged to themselves. `GET /me` and `POST /me/tour` serve the profile and tour.
+- **Part C, template team, roles and limits (built):** the "Ryze Demo" template team in `api/template/data`, built by `scripts/build_template.py`, with media added later in `api/template/media`; copies move their dates forward. The access flow creates a team, sets up the head-coach profile and offers Coach, Analyst and Player invite links. `/join/:token` fixes each invitee's role; Settings → Members is for head coaches, who manage members and reset links, and coaches, who can copy links. There is no role picker. A head coach can look at the app as another role ("View as"). Permissions live in `app/permissions.py`; roles come from `team_members`, not request headers. Uploads allow 500 MB per file and 2 GB per team; analysts and players can upload only audio, images and notes, with player uploads tagged to themselves. `GET /me` and `POST /me/tour` serve the profile and tour.
 
 Checks:
 
@@ -590,7 +624,7 @@ Deferred follow-up: implement and verify simultaneous processing of three differ
 ### Step 7: VOD review screen 
 
 ```
-Step 7. Build /app/vods/[id] as the dark screen from the brief. VodPlayer uses an HTML video element playing the URL from GET /vods/{id}/playback; fetch a new URL if it expires. PhaseTabs (Draft, Early 0-14, Mid 14-25, Late 25+) seek the video. Timeline under the player shows GRID event markers in pale lavender and note markers in purple from GET /vods/{id}/markers, with a playhead; clicking a marker seeks. EventsRail on the right lists events in order with win or loss colouring. NotesPanel lists insights for this VOD sorted by time; Add note captures the current time and calls POST /vods/{id}/notes. Support ?t=seconds in the URL to start at a timestamp. Show timestamps in JetBrains Mono.
+Step 7. Build /app/vods/[id] as the light screen from the brief. VodPlayer uses an HTML video element playing the URL from GET /vods/{id}/playback; fetch a new URL if it expires. PhaseTabs (Draft, Early 0-14, Mid 14-25, Late 25+) seek the video. Timeline under the player shows GRID event markers in pale lavender and note markers in purple from GET /vods/{id}/markers, with a playhead; clicking a marker seeks. EventsRail on the right lists events in order with win or loss colouring. NotesPanel lists insights for this VOD sorted by time; Add note captures the current time and calls POST /vods/{id}/notes. Support ?t=seconds in the URL to start at a timestamp. Show timestamps in JetBrains Mono.
 ```
 
 - [ ] Clicking a marker, an event or a note seeks the video

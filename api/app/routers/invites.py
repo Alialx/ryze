@@ -13,6 +13,7 @@ from app.db import get_db
 from app.models import Player, Team, TeamInvite, TeamMember
 from app.routers.me import clean_display_name, me_out
 from app.schemas import InvitePlayerOut, InvitePreviewOut, MeOut
+from app.services.demo import demo_user_ids
 from app.services.images import (
     DEFAULT_AVATAR,
     avatar_prefix,
@@ -36,10 +37,13 @@ def usable_invite(db: Session, token: str) -> TeamInvite:
 
 
 def taken_player_ids(db: Session, team_id: uuid.UUID) -> set[uuid.UUID]:
+    """Roster entries someone has joined as. The demo player doesn't take one."""
     return set(
         db.scalars(
             select(TeamMember.player_id).where(
-                TeamMember.team_id == team_id, TeamMember.player_id.is_not(None)
+                TeamMember.team_id == team_id,
+                TeamMember.player_id.is_not(None),
+                TeamMember.user_id.not_in(demo_user_ids(team_id)),
             )
         )
     )
@@ -74,7 +78,7 @@ def preview_invite(
 
 
 @router.post("/{token}/redeem", response_model=MeOut)
-async def redeem_invite(
+def redeem_invite(
     token: str,
     user_id: Annotated[uuid.UUID, Depends(current_user_id)],
     display_name: Annotated[str, Form()],
@@ -96,7 +100,7 @@ async def redeem_invite(
     if avatar_file is not None and avatar_path is not None:
         raise HTTPException(422, "Upload a picture or choose a placeholder, not both")
     path = check_avatar_path(avatar_path) if avatar_path is not None else None
-    image = await read_image(avatar_file) if avatar_file is not None else None
+    image = read_image(avatar_file) if avatar_file is not None else None
 
     if invite.role == "player":
         if player_id is None:

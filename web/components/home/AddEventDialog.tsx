@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
-import { Field, FIELD_CLASS } from "@/components/home/parts";
+import { Field, FIELD_CLASS, SelectField } from "@/components/home/parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -70,23 +70,23 @@ export function AddEventDialog({ open, onOpenChange }: { open: boolean; onOpenCh
               <input id={`${id}-title`} className={FIELD_CLASS} value={title} maxLength={200} placeholder="Weekly sync" onChange={(e) => setTitle(e.target.value)} />
             </Field>
             <Field label="Type" htmlFor={`${id}-type`}>
-              <select id={`${id}-type`} className={FIELD_CLASS} value={type} onChange={(e) => setType(e.target.value as EventType)}>
+              <SelectField id={`${id}-type`} value={type} onChange={(e) => setType(e.target.value as EventType)}>
                 {Object.entries(EVENT_TYPES).map(([value, { label }]) => (
                   <option key={value} value={value}>
                     {label}
                   </option>
                 ))}
-              </select>
+              </SelectField>
             </Field>
             <Field label="Opponent" htmlFor={`${id}-opponent`}>
-              <select id={`${id}-opponent`} className={FIELD_CLASS} value={opponentId} onChange={(e) => setOpponentId(e.target.value)}>
+              <SelectField id={`${id}-opponent`} value={opponentId} onChange={(e) => setOpponentId(e.target.value)}>
                 <option value="">None</option>
                 {opponents.data?.map((o) => (
                   <option key={o.id} value={o.id}>
                     {o.name}
                   </option>
                 ))}
-              </select>
+              </SelectField>
             </Field>
             <Field label="Date" htmlFor={`${id}-day`} className="col-span-2">
               <input id={`${id}-day`} type="date" required className={FIELD_CLASS} value={day} onChange={(e) => setDay(e.target.value)} />

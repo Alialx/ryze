@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
-import { Field, FIELD_CLASS } from "@/components/home/parts";
+import { Field, FIELD_CLASS, SelectField } from "@/components/home/parts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -39,7 +39,7 @@ export function TaskDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="p-6 sm:max-w-lg">
+      <DialogContent className="max-h-[90svh] overflow-y-auto p-6 sm:max-w-lg">
         {/* Remounts per task, so the fields start from the task being edited */}
         {open && <TaskForm key={task?.id ?? "new"} task={task} onDone={() => onOpenChange(false)} />}
       </DialogContent>
@@ -87,7 +87,7 @@ function TaskForm({ task, onDone }: { task?: Task; onDone: () => void }) {
     <form onSubmit={submit} className="flex flex-col gap-4">
       <DialogHeader>
         <DialogTitle>{task ? "Edit task" : "Add action item"}</DialogTitle>
-        <DialogDescription>{task ? "Changes show for the player straight away." : "Assign a task to a player."}</DialogDescription>
+        <DialogDescription>{task ? "Changes show for the player straight away." : "Assign a task to a player or the whole team."}</DialogDescription>
       </DialogHeader>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Task" htmlFor={`${id}-text`} className="col-span-2">
@@ -102,45 +102,45 @@ function TaskForm({ task, onDone }: { task?: Task; onDone: () => void }) {
           />
         </Field>
         <Field label="Player" htmlFor={`${id}-player`}>
-          <select id={`${id}-player`} className={FIELD_CLASS} value={playerId} onChange={(e) => setPlayerId(e.target.value)}>
+          <SelectField id={`${id}-player`} value={playerId} onChange={(e) => setPlayerId(e.target.value)}>
             <option value="">Whole team</option>
             {players.data?.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.ign}
               </option>
             ))}
-          </select>
+          </SelectField>
         </Field>
         <Field label="Due date" htmlFor={`${id}-due`}>
           <input id={`${id}-due`} type="date" className={FIELD_CLASS} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
         </Field>
         <Field label="Priority" htmlFor={`${id}-priority`}>
-          <select id={`${id}-priority`} className={FIELD_CLASS} value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)}>
+          <SelectField id={`${id}-priority`} value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)}>
             {Object.entries(PRIORITY_PILLS).map(([value, { label }]) => (
               <option key={value} value={value}>
                 {label}
               </option>
             ))}
-          </select>
+          </SelectField>
         </Field>
         <Field label="Type" htmlFor={`${id}-kind`}>
-          <select id={`${id}-kind`} className={FIELD_CLASS} value={kind} onChange={(e) => setKind(e.target.value as TaskKind)}>
+          <SelectField id={`${id}-kind`} value={kind} onChange={(e) => setKind(e.target.value as TaskKind)}>
             {Object.entries(KIND_LABELS).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
             ))}
-          </select>
+          </SelectField>
         </Field>
         {task && task.status !== "suggested" && (
           <Field label="Status" htmlFor={`${id}-status`} className="col-span-2">
-            <select id={`${id}-status`} className={FIELD_CLASS} value={status} onChange={(e) => setStatus(e.target.value as Task["status"])}>
+            <SelectField id={`${id}-status`} value={status} onChange={(e) => setStatus(e.target.value as Task["status"])}>
               {EDITABLE_STATUSES.map((value) => (
                 <option key={value} value={value}>
                   {TASK_STATUS_PILLS[value].label}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </Field>
         )}
       </div>

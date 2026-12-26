@@ -41,15 +41,6 @@ export function formatNumber(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
-/** "Player Top" → "PT", "Ryze" → "R". */
-export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  return words
-    .slice(0, 2)
-    .map((word) => word[0].toUpperCase())
-    .join("");
-}
-
 /** At most `max` avatars, then "+N" for the rest. */
 export function avatarStack<T>(people: T[], max = 5): { shown: T[]; more: number } {
   return { shown: people.slice(0, max), more: Math.max(0, people.length - max) };
@@ -89,6 +80,12 @@ export function shortDate(day: string): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(
     new Date(year, month - 1, date),
   );
+}
+
+/** A task's due date: "Dec 13", with the year only when it isn't this year. */
+export function dueDate(day: string, thisYear = new Date().getFullYear()): string {
+  const text = shortDate(day);
+  return Number(day.slice(0, 4)) === thisYear ? text.replace(/, \d+$/, "") : text;
 }
 
 /** Groups events by the viewer's day, in order, today first. */

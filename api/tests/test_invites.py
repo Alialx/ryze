@@ -73,8 +73,14 @@ def test_head_coaches_cannot_be_invited(client: TestClient) -> None:
         issue_invite(None, DEV_TEAM_ID, "head_coach", uuid.uuid4())
 
 
-@pytest.mark.parametrize("role", ["coach", "analyst", "player"])
-def test_only_head_coaches_see_and_reset_links(client_as, role: str) -> None:
+def test_coaches_copy_links_but_cannot_reset_them(client: TestClient, client_as) -> None:
+    coach = client_as("coach")
+    assert links(coach) == links(client)
+    assert coach.post(f"/teams/{DEV_TEAM_ID}/invites/coach/reset").status_code == 403
+
+
+@pytest.mark.parametrize("role", ["analyst", "player"])
+def test_analysts_and_players_cannot_see_or_reset_links(client_as, role: str) -> None:
     other = client_as(role)
     assert other.get(f"/teams/{DEV_TEAM_ID}/invites").status_code == 403
     assert other.post(f"/teams/{DEV_TEAM_ID}/invites/coach/reset").status_code == 403

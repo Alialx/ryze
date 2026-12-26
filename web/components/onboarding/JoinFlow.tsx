@@ -10,17 +10,18 @@ import { CARD_BUTTON, CARD_PRIMARY, CardActions, OnboardingCard } from "@/compon
 import { ProfileForm } from "@/components/onboarding/ProfileForm";
 import { RosterPicker } from "@/components/onboarding/RosterPicker";
 import { TeamAvatar } from "@/components/onboarding/TeamAvatar";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { api, ApiError, queryKeys, type InvitePreview, type Me } from "@/lib/api";
 import { ACCESS_PATH, APP_ROOT } from "@/lib/nav";
-import { ROLE_LABELS } from "@/lib/roles";
-import { ensureSession, markJoined } from "@/lib/session";
+import { ROLE_LABELS, type InviteRole } from "@/lib/roles";
+import { ensureSession, markJoined, switchView } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 type State =
   | { step: "loading" }
   | { step: "invalid"; title: string; subtitle: string }
   | { step: "other_team"; team: string }
+  | { step: "other_role"; me: Me; role: InviteRole }
   | { step: "profile"; invite: InvitePreview };
 
 const INVALID = {
@@ -53,7 +54,10 @@ export function JoinFlow({ token }: { token: string }) {
         await ensureSession();
         const [invite, me] = await Promise.all([api.previewInvite(token), api.membership()]);
         if (cancelled) return;
-        if (invite.already_member) {
+        // Each browser has one account with one role, so a link for another role needs another browser.
+        if (invite.already_member && me && me.role !== invite.role) {
+          setState({ step: "other_role", me, role: invite.role });
+        } else if (invite.already_member) {
           markJoined();
           router.replace(APP_ROOT);
         } else if (me) {
@@ -95,6 +99,36 @@ export function JoinFlow({ token }: { token: string }) {
         <CardActions>
           <Link href="/" className={cn(buttonVariants({ variant: "outline" }), CARD_BUTTON)}>
             Back to Ryze
+          </Link>
+        </CardActions>
+      </OnboardingCard>
+    );
+  }
+
+  if (state.step === "other_role") {
+    const { me, role: invited } = state;
+    const invitedLabel = ROLE_LABELS[invited].toLowerCase();
+    return (
+      <OnboardingCard
+        title={`You're already in ${me.team.name}`}
+        subtitle={
+          <>
+            This link is for someone joining as <strong className="font-semibold text-foreground">{invitedLabel}</strong>, but this
+            browser is signed in as {me.display_name}. Send them the link, or open it in a private window to join as a second person.
+          </>
+        }
+      >
+        <CardActions>
+          {me.can_view_as && (
+            <Button className={CARD_PRIMARY} onClick={() => switchView(invited)}>
+              View as {invitedLabel}
+            </Button>
+          )}
+          <Link
+            href={APP_ROOT}
+            className={cn(buttonVariants({ variant: me.can_view_as ? "outline" : "default" }), me.can_view_as ? CARD_BUTTON : CARD_PRIMARY)}
+          >
+            Open {me.team.name}
           </Link>
         </CardActions>
       </OnboardingCard>

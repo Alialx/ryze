@@ -1,5 +1,7 @@
 """Live progress: the runner publishes each status change; progress streams listen.
 
+Whiteboards use the same broker class for their own live changes (app/services/drawing.py).
+
 The runner works in a thread and the streams on the event loop, so publishing hands each
 event to the listener's loop. This only reaches streams in the same process, so streams
 also re-read the database every few seconds.

@@ -15,7 +15,6 @@ dependencies = [
     "boto3>=1.44.23",
     "pyjwt[crypto]>=2.9",
     "pypdf>=7.3.1",
-    "pandas>=3.1.2",
     "openpyxl>=3.1.5",
     "python-multipart>=0.0.9",
     "cryptography>=43",

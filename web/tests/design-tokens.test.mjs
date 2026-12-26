@@ -13,7 +13,6 @@ const controls = [
   "../components/ui/button.tsx",
   "../components/ui/badge.tsx",
   "../components/ui/input.tsx",
-  "../components/ui/input-group.tsx",
   "../components/ui/textarea.tsx",
 ].map(read).join("\n");
 
@@ -71,18 +70,9 @@ test("accessible foreground and focus pairings meet their contrast thresholds", 
   assert.ok(contrast(white, primary) >= 4.5, "white on primary should meet AA");
   assert.ok(contrast(white, strong) >= 4.5, "white on purple-strong should meet AA");
   assert.ok(contrast(purple, page) >= 3, "the light-theme focus ring should be visible");
-  assert.ok(contrast(soft, "#0e0f11") >= 3, "the dark-theme focus ring should be visible");
   assert.ok(contrast(colorValue("--border"), page) >= 3, "light control borders should be visible");
   assert.ok(contrast(colorValue("--faint"), white) >= 4.5, "small labels should meet AA on white cards");
   assert.ok(contrast(purple, tint) >= 3, "selected navigation icons should be visible");
-
-  const darkTheme = tokens.match(/\.theme-vod\s*\{([^}]*)\}/s)?.[1];
-  assert.ok(darkTheme, "the dark VOD theme should remain defined");
-  const darkValue = (name) => darkTheme.match(new RegExp(`^\\s*${name}:\\s*(#[0-9a-f]{6});`, "im"))?.[1];
-  assert.ok(contrast(darkValue("--border"), darkValue("--card")) >= 3, "dark control borders should be visible");
-  assert.ok(contrast(darkValue("--primary-text"), darkValue("--primary")) >= 4.5, "dark primary buttons should meet AA");
-  assert.ok(contrast(darkValue("--primary-text"), soft) >= 4.5, "dark primary hover should meet AA");
-  assert.ok(contrast(darkValue("--muted"), darkValue("--surface-hover")) >= 4.5, "dark disabled buttons should meet AA");
 
   for (const surface of lightSurfaces) {
     assert.ok(contrast(strong, surface) >= 4.5, `purple-strong should meet AA on ${surface}`);

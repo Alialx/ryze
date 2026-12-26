@@ -100,7 +100,7 @@ export function AccessForm() {
       <OnboardingCard
         top={<TeamAvatar name={me.team.name} logoUrl={me.team.logo_url} className="mx-auto size-32 text-3xl ring-0" />}
         title="Invite your team"
-        subtitle="Members have different links to join, each role has different access to Ryze's features."
+        subtitle="Members have different links to join, each role has different access to Ryze's features. Just looking around? Skip this and try every role from your picture, top right."
       >
         <InviteLinks teamId={me.team.id} footnote="Links can also be accessed in the dashboard settings." />
         <FormError>{finishError}</FormError>

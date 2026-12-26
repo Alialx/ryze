@@ -1,4 +1,5 @@
 import logging
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -8,9 +9,12 @@ from fastapi.responses import JSONResponse
 
 from app.auth import current_member, current_user_id
 from app.config import get_settings
+from app.pipeline import runner
 from app.pipeline.runner import fail_interrupted, open_session
 from app.routers import (
     ask,
+    boards,
+    drawings,
     events,
     home,
     invites,
@@ -30,6 +34,16 @@ from app.services.storage import InvalidPartsError, StorageError
 logger = logging.getLogger(__name__)
 
 
+def clear_abandoned_uploads() -> None:
+    try:
+        with open_session() as db:
+            count = uploads.clear_abandoned(db)
+        if count:
+            logger.warning("Cleared %s abandoned upload(s)", count)
+    except Exception:
+        logger.exception("Could not clear abandoned uploads")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Background processing doesn't survive a restart: fail what it left unfinished.
@@ -41,7 +55,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 logger.warning("Marked %s interrupted file(s) as failed", count)
         except Exception:
             logger.exception("Could not check for interrupted processing")
+        # In its own thread, so slow storage doesn't delay the start
+        threading.Thread(target=clear_abandoned_uploads, daemon=True).start()
     yield
+    # Files still waiting are failed at the next start, instead of holding up the exit.
+    runner.media_jobs.shutdown(wait=False, cancel_futures=True)
 
 
 app = FastAPI(title="Ryze API", version="0.1.0", lifespan=lifespan)
@@ -70,6 +88,8 @@ for router in (
     events.calendar_router,
     events.router,
     tasks.router,
+    drawings.router,
+    boards.router,
 ):
     app.include_router(router, dependencies=[Depends(current_member)])
 # /me and /teams need a signed-in user; creating a team needs no membership yet, and the

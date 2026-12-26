@@ -46,7 +46,7 @@ def _counted_today(db: Session, member: Member, now: datetime) -> int:
         select(func.count())
         .select_from(AskUsage)
         .where(
-            AskUsage.user_id == member.user_id,
+            AskUsage.user_id == member.account_id,
             AskUsage.created_at >= start,
             or_(AskUsage.status == "used", AskUsage.created_at > now - PENDING_EXPIRY),
         )
@@ -63,13 +63,13 @@ def claim(db: Session, member: Member, now: datetime | None = None) -> tuple[uui
     """Take one of today's AI questions, or return None when none are left."""
     now = now or datetime.now(UTC)
     # One member's claims run one at a time, so two questions can't both take the last slot.
-    db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": f"ask:{member.user_id}"})
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": f"ask:{member.account_id}"})
     current = quota(db, member, now)
     if current.remaining <= 0:
         db.rollback()
         return None, current
     claim_id = uuid.uuid4()
-    db.add(AskUsage(id=claim_id, team_id=member.team_id, user_id=member.user_id, status="pending", created_at=now))
+    db.add(AskUsage(id=claim_id, team_id=member.team_id, user_id=member.account_id, status="pending", created_at=now))
     db.commit()
     return claim_id, AiQuota(current.used + 1, current.limit, current.resets_at)
 
@@ -78,11 +78,11 @@ def confirm(db: Session, member: Member, claim_id: uuid.UUID) -> None:
     """Count the claimed question as used. Records it even if the pending row is gone."""
     updated = db.execute(
         update(AskUsage)
-        .where(AskUsage.id == claim_id, AskUsage.user_id == member.user_id)
+        .where(AskUsage.id == claim_id, AskUsage.user_id == member.account_id)
         .values(status="used")
     ).rowcount
     if not updated:
-        db.add(AskUsage(id=claim_id, team_id=member.team_id, user_id=member.user_id, status="used"))
+        db.add(AskUsage(id=claim_id, team_id=member.team_id, user_id=member.account_id, status="used"))
     db.commit()
 
 
@@ -90,7 +90,7 @@ def release(db: Session, member: Member, claim_id: uuid.UUID) -> None:
     """Give a claimed question back after the provider failed. Used questions stay counted."""
     db.execute(
         delete(AskUsage).where(
-            AskUsage.id == claim_id, AskUsage.user_id == member.user_id, AskUsage.status == "pending"
+            AskUsage.id == claim_id, AskUsage.user_id == member.account_id, AskUsage.status == "pending"
         )
     )
     db.commit()

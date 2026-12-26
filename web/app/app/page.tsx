@@ -19,10 +19,11 @@ export default function HomePage() {
         <SnapshotForRole />
         <TasksTable />
       </div>
-      <aside aria-label="Highlights, schedule and Ask Ryze" className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-24 lg:min-h-[calc(100vh-6rem)] lg:self-start">
+      <aside aria-label="Highlights, schedule and Ask Ryze" className="flex min-w-0 flex-col gap-6">
         <HighlightsCard />
         <ScheduleCard />
-        <div className="z-10 lg:sticky lg:bottom-6 lg:mt-auto">
+        {/* The page colour behind it hides the schedule as it scrolls past */}
+        <div className="z-10 lg:sticky lg:bottom-0 lg:mt-auto lg:bg-background lg:pb-6">
           <AskRyzeCard />
         </div>
       </aside>

@@ -467,6 +467,7 @@ function EdgeTab({ onOpen }: { onOpen: () => void }) {
       type="button"
       onClick={onOpen}
       aria-label="Open Ask Ryze chat"
+      data-shell
       className="fixed top-1/2 right-0 z-40 hidden -translate-y-1/2 flex-col items-center rounded-l-[14px] border border-r-0 border-separator bg-card px-2 py-3 text-purple-strong shadow-card transition-colors hover:bg-purple-tint focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:flex"
     >
       <span className="rotate-180 text-xs font-medium [writing-mode:vertical-rl]">Ask Ryze</span>

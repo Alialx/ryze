@@ -129,6 +129,7 @@ export function ProcessingTray() {
   return (
     <section
       aria-label="Uploads"
+      data-shell
       className="fixed right-4 bottom-24 z-40 flex w-[min(360px,calc(100vw-2rem))] flex-col rounded-card border border-separator bg-card p-2 shadow-card md:right-8 md:bottom-6"
     >
       <header className="flex items-center gap-2 py-1 pr-1 pl-3">

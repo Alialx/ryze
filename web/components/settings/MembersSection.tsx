@@ -14,17 +14,17 @@ import { ApiError, useMe, useMembers, useRemoveMember, type TeamMember } from "@
 import { ROLE_LABELS } from "@/lib/roles";
 import { useMemberRole } from "@/lib/session";
 
-/** Settings → Members: who is in the team, and the invite links. Head coaches only. */
+/** Settings → Members: who is in the team, and the invite links. Coaches look and copy; head coaches also remove and reset. */
 export function MembersSection() {
   const me = useMe();
-  const { manageTeam } = useMemberRole();
-  const teamId = manageTeam ? me.data?.team.id : undefined;
+  const { manageTeam, inviteMembers } = useMemberRole();
+  const teamId = inviteMembers ? me.data?.team.id : undefined;
   const members = useMembers(teamId);
   const remove = useRemoveMember(teamId);
   const [removing, setRemoving] = useState<TeamMember | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  if (!manageTeam || !teamId) return null;
+  if (!teamId) return null;
 
   function confirmRemove() {
     if (!removing) return;
@@ -65,8 +65,9 @@ export function MembersSection() {
                   {member.display_name}
                   {isYou && <span className="text-muted-foreground"> (you)</span>}
                 </span>
+                {member.is_demo && <Badge>Demo</Badge>}
                 <Badge>{ROLE_LABELS[member.role]}</Badge>
-                {isYou ? (
+                {!manageTeam ? null : isYou || member.is_demo ? (
                   <span className="size-9 shrink-0" aria-hidden />
                 ) : (
                   <Button
@@ -89,7 +90,11 @@ export function MembersSection() {
 
       <h2 className="mt-6 px-5 font-sans text-sm font-medium tracking-normal text-muted-foreground">Invite links</h2>
       <Card>
-        <InviteLinks teamId={teamId} />
+        <InviteLinks
+          teamId={teamId}
+          canReset={manageTeam}
+          footnote={manageTeam ? undefined : "Links work for 14 days. A head coach can reset them."}
+        />
       </Card>
 
       <Dialog open={removing !== null} onOpenChange={(open) => !open && !remove.isPending && setRemoving(null)}>

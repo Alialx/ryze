@@ -1,9 +1,7 @@
 "use client";
 
 import {
-  Check,
   ChevronDown,
-  ExternalLink,
   Film,
   MessageSquare,
   MoreHorizontal,
@@ -20,7 +18,7 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
-import { FIELD_CLASS, HomeCard, IconTile, Pill, PlayerAvatar, SectionHeading } from "@/components/home/parts";
+import { HomeCard, IconTile, Pill, PlayerAvatar, SectionHeading, SelectField } from "@/components/home/parts";
 import { TaskDialog } from "@/components/home/TaskDialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -44,7 +42,7 @@ import {
   type TaskStatus,
   type TaskView,
 } from "@/lib/api";
-import { PRIORITY_PILLS, shortDate, TASK_KIND_COLORS, TASK_STATUS_PILLS, taskStatusPill } from "@/lib/home";
+import { dueDate, PRIORITY_PILLS, TASK_KIND_COLORS, TASK_STATUS_PILLS, taskStatusPill } from "@/lib/home";
 import { APP_ROOT } from "@/lib/nav";
 import { useMemberRole } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -147,7 +145,7 @@ export function TasksTable() {
   }
 
   return (
-    <section id="tasks" aria-labelledby="tasks-title" className="flex scroll-mt-6 flex-col gap-3">
+    <section id="tasks" aria-labelledby="tasks-title" className="flex scroll-mt-24 flex-col gap-3">
       <SectionHeading id="tasks-title">{isCoach ? "Tasks" : "My tasks"}</SectionHeading>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -176,7 +174,7 @@ export function TasksTable() {
           <input
             type="search"
             value={search}
-            placeholder="Search tasks or players"
+            placeholder={isCoach ? "Search tasks or players" : "Search tasks"}
             onChange={(e) => setSearch(e.target.value)}
             className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           />
@@ -187,7 +185,7 @@ export function TasksTable() {
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
             Status
-            <select className={cn(FIELD_CLASS, "h-9 w-44 text-foreground")} value={status} onChange={(e) => setStatus(e.target.value as TaskStatus | "")}>
+            <SelectField className="w-44" value={status} onChange={(e) => setStatus(e.target.value as TaskStatus | "")}>
               <option value="">Any status</option>
               {(isCoach ? (["suggested", "scheduled", "in_progress", "completed"] as const) : (["scheduled", "in_progress", "completed"] as const)).map(
                 (value) => (
@@ -196,19 +194,19 @@ export function TasksTable() {
                   </option>
                 ),
               )}
-            </select>
+            </SelectField>
           </label>
           {isCoach && (
             <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
               Player
-              <select className={cn(FIELD_CLASS, "h-9 w-44 text-foreground")} value={playerId} onChange={(e) => setPlayerId(e.target.value)}>
+              <SelectField className="w-44" value={playerId} onChange={(e) => setPlayerId(e.target.value)}>
                 <option value="">Any player</option>
                 {players.data?.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.ign}
                   </option>
                 ))}
-              </select>
+              </SelectField>
             </label>
           )}
           {filtered && (
@@ -219,7 +217,7 @@ export function TasksTable() {
         </div>
       )}
 
-      <HomeCard className="p-0">
+      <HomeCard className="@container overflow-hidden p-0">
         {tasks.isPending ? (
           <div role="status" className="flex flex-col gap-2 p-4">
             <span className="sr-only">Loading tasks</span>
@@ -253,29 +251,27 @@ export function TasksTable() {
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[880px] text-sm">
-                <thead>
-                  <tr className="border-b border-separator text-left text-xs text-muted-foreground">
-                    <th scope="col" className="w-10 py-3 pl-4 font-normal">
-                      <span className="sr-only">Done</span>
-                    </th>
-                    <th scope="col" className="py-3 pr-3 font-normal">Task</th>
-                    <th scope="col" className="py-3 pr-3 font-normal">Due date</th>
-                    <th scope="col" className="py-3 pr-3 font-normal">Status</th>
-                    <th scope="col" className="py-3 pr-3 font-normal">Related to</th>
-                    <th scope="col" className="py-3 pr-3 font-normal">Player</th>
-                    <th scope="col" className="py-3 pr-3 font-normal">Priority</th>
-                    <th scope="col" className="py-3 pr-4 text-right font-normal">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {tasks.data.items.map((task) => (
-                    <TaskRow key={task.id} task={task} isCoach={manage} readOnly={readOnly} onEdit={() => setEditing(task)} />
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {/* A table where there is room; on narrow screens each task stacks, so nothing scrolls sideways */}
+            <table className="block w-full text-sm @3xl:table">
+              <thead className="sr-only @3xl:not-sr-only @3xl:table-header-group">
+                <tr className="border-b border-separator text-left text-xs text-muted-foreground">
+                  <th scope="col" className="py-3 pr-3 pl-4 font-normal">
+                    <span className="sr-only">Done</span>
+                  </th>
+                  <th scope="col" className="w-full py-3 pr-4 font-normal">Task</th>
+                  <th scope="col" className="py-3 pr-4 font-normal whitespace-nowrap">Due date</th>
+                  <th scope="col" className="py-3 pr-4 font-normal">Status</th>
+                  <th scope="col" className="py-3 pr-4 font-normal">Priority</th>
+                  {isCoach && <th scope="col" className="py-3 pr-4 font-normal">Player</th>}
+                  {!readOnly && <th scope="col" className="py-3 pr-4 text-right font-normal">Actions</th>}
+                </tr>
+              </thead>
+              <tbody className="block @3xl:table-row-group">
+                {tasks.data.items.map((task) => (
+                  <TaskRow key={task.id} task={task} isCoach={manage} showPlayer={isCoach} readOnly={readOnly} onEdit={() => setEditing(task)} />
+                ))}
+              </tbody>
+            </table>
             {(tasks.data.total > PREVIEW_ROWS || expanded) && (
               <div className="border-t border-separator px-4 py-3">
                 <button
@@ -304,11 +300,13 @@ export function TasksTable() {
 function TaskRow({
   task,
   isCoach,
+  showPlayer,
   readOnly,
   onEdit,
 }: {
   task: Task;
   isCoach: boolean;
+  showPlayer: boolean;
   readOnly: boolean;
   onEdit: () => void;
 }) {
@@ -330,8 +328,12 @@ function TaskRow({
   }
 
   return (
-    <tr id={`task-${task.id}`} tabIndex={-1} className="border-b border-separator last:border-b-0">
-      <td className="py-2.5 pl-4 align-middle">
+    <tr
+      id={`task-${task.id}`}
+      tabIndex={-1}
+      className="relative flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-separator py-3 pr-4 pl-12 last:border-b-0 @3xl:table-row"
+    >
+      <td className="absolute top-[17px] left-4 @3xl:static @3xl:py-3 @3xl:pr-3 @3xl:pl-4">
         <Checkbox
           checked={done}
           disabled={suggested || readOnly || update.isPending}
@@ -339,112 +341,106 @@ function TaskRow({
           onCheckedChange={(checked) => change({ status: checked ? "completed" : "scheduled" })}
         />
       </td>
-      <td className="py-2.5 pr-3">
-        <div className="flex items-center gap-2.5">
+      <td className="w-full @3xl:py-3 @3xl:pr-4">
+        <div className="flex items-start gap-3 @3xl:items-center">
           <IconTile icon={kind.icon} size="sm" {...kindTile(task.kind)} />
           <span className="sr-only">{kind.label}:</span>
-          <span className={cn("max-w-72 truncate font-medium", done && "text-muted-foreground line-through")} title={task.text}>
-            {task.text}
-          </span>
+          <div className="flex min-w-0 flex-col gap-0.5 pt-1 @3xl:pt-0">
+            <span className={cn("font-medium wrap-anywhere", done && "text-muted-foreground line-through")}>{task.text}</span>
+            {task.related && (
+              <span className="text-xs wrap-anywhere">
+                <span className="sr-only">Related to </span>
+                {href ? (
+                  <Link href={href} className="text-purple underline-offset-4 hover:underline">
+                    {task.related.label}
+                  </Link>
+                ) : (
+                  <span className="text-muted-foreground">{task.related.label}</span>
+                )}
+              </span>
+            )}
+          </div>
         </div>
       </td>
-      <td className="py-2.5 pr-3 whitespace-nowrap text-muted-foreground tabular-nums">
-        {task.due_date ? shortDate(task.due_date) : "No date"}
+      <td className="whitespace-nowrap text-muted-foreground tabular-nums @3xl:py-3 @3xl:pr-4">
+        {task.due_date ? dueDate(task.due_date) : "No date"}
       </td>
-      <td className="py-2.5 pr-3">
+      <td className="@3xl:py-3 @3xl:pr-4">
         <Pill colors={statusPill}>{statusPill.label}</Pill>
       </td>
-      <td className="max-w-44 py-2.5 pr-3">
-        {task.related ? (
-          href ? (
-            <Link href={href} className="block truncate text-purple underline-offset-4 hover:underline">
-              {task.related.label}
-            </Link>
+      <td className="@3xl:py-3 @3xl:pr-4">
+        <Pill colors={PRIORITY_PILLS[task.priority]}>
+          {PRIORITY_PILLS[task.priority].label}
+          <span className="sr-only"> priority</span>
+        </Pill>
+      </td>
+      {showPlayer && (
+        <td className="whitespace-nowrap @3xl:py-3 @3xl:pr-4">
+          {task.player ? (
+            <span className="flex items-center gap-2">
+              <PlayerAvatar player={task.player} className="hidden @min-[820px]:flex" />
+              {task.player.ign}
+            </span>
           ) : (
-            <span className="block truncate text-muted-foreground">{task.related.label}</span>
-          )
-        ) : (
-          <span className="text-muted-foreground">None</span>
-        )}
-      </td>
-      <td className="py-2.5 pr-3">
-        {task.player ? (
-          <span className="flex items-center gap-2 whitespace-nowrap">
-            <PlayerAvatar player={task.player} />
-            {task.player.ign}
-          </span>
-        ) : (
-          <span className="text-muted-foreground">Whole team</span>
-        )}
-      </td>
-      <td className="py-2.5 pr-3">
-        <Pill colors={PRIORITY_PILLS[task.priority]}>{PRIORITY_PILLS[task.priority].label}</Pill>
-      </td>
-      <td className="py-2.5 pr-4">
-        <div className="flex items-center justify-end gap-1">
-          {suggested && isCoach ? (
-            <>
-              <Button size="sm" className="h-8 px-3" disabled={update.isPending} onClick={() => change({ status: "scheduled" }, "Task approved")}>
-                <Check className="size-3.5" aria-hidden />
-                Approve
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-8 px-3"
-                disabled={update.isPending}
-                onClick={() => change({ status: "dismissed" }, "Suggestion dismissed")}
-              >
-                <X className="size-3.5" aria-hidden />
-                Dismiss
-              </Button>
-            </>
-          ) : (
-            <>
-              {isCoach && (
-                <Button variant="ghost" size="icon" aria-label={`Edit "${task.text}"`} onClick={onEdit}>
-                  <Pencil className="size-4" strokeWidth={1.75} />
-                </Button>
-              )}
-              {href ? (
-                <Button variant="ghost" size="icon" aria-label={`Open ${task.related?.label}`} render={<Link href={href} />}>
-                  <ExternalLink className="size-4" strokeWidth={1.75} />
-                </Button>
-              ) : (
-                <Button variant="ghost" size="icon" aria-label="Nothing to open" disabled>
-                  <ExternalLink className="size-4" strokeWidth={1.75} />
-                </Button>
-              )}
-              {!readOnly && (
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={<Button variant="ghost" size="icon" aria-label={`More for "${task.text}"`} />}
-                >
-                  <MoreHorizontal className="size-4" strokeWidth={1.75} />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {task.status !== "in_progress" && (
-                    <DropdownMenuItem onClick={() => change({ status: "in_progress" })}>Mark in progress</DropdownMenuItem>
-                  )}
-                  {task.status !== "completed" && (
-                    <DropdownMenuItem onClick={() => change({ status: "completed" })}>Mark completed</DropdownMenuItem>
-                  )}
-                  {task.status !== "scheduled" && (
-                    <DropdownMenuItem onClick={() => change({ status: "scheduled" })}>Mark scheduled</DropdownMenuItem>
-                  )}
-                  {isCoach && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onClick={() => change({ status: "dismissed" }, "Task removed")}>Remove task</DropdownMenuItem>
-                    </>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-              )}
-            </>
+            <span className="text-muted-foreground">Whole team</span>
           )}
-        </div>
-      </td>
+        </td>
+      )}
+      {!readOnly && (
+        <td className="ml-auto @3xl:py-2 @3xl:pr-4">
+          <div className="flex items-center justify-end gap-1">
+            {suggested && isCoach ? (
+              <>
+                <Button size="sm" className="h-8 px-3" disabled={update.isPending} onClick={() => change({ status: "scheduled" }, "Task approved")}>
+                  Approve
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label={`Dismiss "${task.text}"`}
+                  title="Dismiss"
+                  disabled={update.isPending}
+                  onClick={() => change({ status: "dismissed" }, "Suggestion dismissed")}
+                >
+                  <X className="size-4" strokeWidth={1.75} aria-hidden />
+                </Button>
+              </>
+            ) : (
+              <>
+                {isCoach && (
+                  <Button variant="ghost" size="icon" aria-label={`Edit "${task.text}"`} title="Edit" onClick={onEdit}>
+                    <Pencil className="size-4" strokeWidth={1.75} />
+                  </Button>
+                )}
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={<Button variant="ghost" size="icon" aria-label={`More for "${task.text}"`} />}
+                  >
+                    <MoreHorizontal className="size-4" strokeWidth={1.75} />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {task.status !== "in_progress" && (
+                      <DropdownMenuItem onClick={() => change({ status: "in_progress" })}>Mark in progress</DropdownMenuItem>
+                    )}
+                    {task.status !== "completed" && (
+                      <DropdownMenuItem onClick={() => change({ status: "completed" })}>Mark completed</DropdownMenuItem>
+                    )}
+                    {task.status !== "scheduled" && (
+                      <DropdownMenuItem onClick={() => change({ status: "scheduled" })}>Mark scheduled</DropdownMenuItem>
+                    )}
+                    {isCoach && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={() => change({ status: "dismissed" }, "Task removed")}>Remove task</DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </>
+            )}
+          </div>
+        </td>
+      )}
     </tr>
   );
 }

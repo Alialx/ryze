@@ -27,8 +27,10 @@ export interface RoleAccess {
   staffView: boolean;
   /** Changes content: approve, edit, add tasks and events */
   manage: boolean;
-  /** Invites and removes members */
+  /** Removes members and resets invite links */
   manageTeam: boolean;
+  /** Sees the members and copies invite links */
+  inviteMembers: boolean;
   /** Which upload rules apply: everything, or audio, images and notes */
   uploads: "coach" | "player";
 }
@@ -39,6 +41,7 @@ export function roleAccess(role: MemberRole | null | undefined): RoleAccess {
     staffView: role != null && role !== "player",
     manage: isStaff(role),
     manageTeam: role === "head_coach",
+    inviteMembers: isStaff(role),
     uploads: isStaff(role) ? "coach" : "player",
   };
 }

@@ -20,14 +20,16 @@ function shortLink(url: string): string {
 }
 
 /**
- * One invite link per role, with copy and reset. Shown after creating a team and in
- * Settings, for the head coach only. The link sets the role; whoever opens it can't change it.
+ * One invite link per role, with copy and, for head coaches, reset. Shown after creating a
+ * team and in Settings, where coaches can copy the links too. The link sets the role; whoever opens it can't change it.
  */
 export function InviteLinks({
   teamId,
+  canReset = true,
   footnote = "Links work for 14 days. Reset one to stop the old link working.",
 }: {
   teamId: string;
+  canReset?: boolean;
   footnote?: string;
 }) {
   const invites = useInvites(teamId);
@@ -95,19 +97,21 @@ export function InviteLinks({
                 )}
               </span>
               <span className="flex shrink-0 items-center gap-1">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Reset the ${label.toLowerCase()} link`}
-                  disabled={!invite || resetting}
-                  onClick={() => resetLink(role)}
-                >
-                  {resetting ? (
-                    <LoaderCircle className="animate-spin" strokeWidth={1.75} />
-                  ) : (
-                    <RotateCcw strokeWidth={1.75} />
-                  )}
-                </Button>
+                {canReset && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Reset the ${label.toLowerCase()} link`}
+                    disabled={!invite || resetting}
+                    onClick={() => resetLink(role)}
+                  >
+                    {resetting ? (
+                      <LoaderCircle className="animate-spin" strokeWidth={1.75} />
+                    ) : (
+                      <RotateCcw strokeWidth={1.75} />
+                    )}
+                  </Button>
+                )}
                 <Button
                   variant="outline"
                   size="sm"

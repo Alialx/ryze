@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardList, Film, ListChecks, Mic, PenTool, Repeat2, Square, Upload, type LucideIcon } from "lucide-react";
+import { ClipboardList, Film, Lightbulb, ListChecks, Mic, PenTool, Repeat2, Square, Upload, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,7 +11,7 @@ import { formatDuration, useRecorder } from "@/components/home/useRecorder";
 import { useAsk } from "@/components/shell/AskPanel";
 import { useUploads } from "@/components/shell/UploadProvider";
 import { useHomeStats } from "@/lib/api";
-import { APP_ROOT, VOD_FOLDER } from "@/lib/nav";
+import { APP_ROOT } from "@/lib/nav";
 import { useMemberRole } from "@/lib/session";
 
 interface Action {
@@ -33,7 +33,7 @@ const TILES = {
 };
 
 const CARD =
-  "flex min-h-[76px] items-center gap-3 rounded-[20px] border-separator bg-card p-4 text-left shadow-card transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none";
+  "flex min-h-[76px] items-center gap-3 rounded-[20px] bg-card p-4 text-left shadow-card transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none xl:flex-col xl:items-start";
 
 function ActionCard({ action }: { action: Action }) {
   const body = (
@@ -41,7 +41,7 @@ function ActionCard({ action }: { action: Action }) {
       <IconTile icon={action.icon} {...action.tile} />
       <span className="flex min-w-0 flex-col">
         <span className="text-sm font-medium">{action.title}</span>
-        <span className="truncate text-xs text-purple tabular-nums">{action.subtitle}</span>
+        <span className="text-xs text-purple tabular-nums">{action.subtitle}</span>
       </span>
     </>
   );
@@ -68,7 +68,6 @@ export function GetStarted() {
   const recorder = useRecorder("voice-note");
   const [addingTask, setAddingTask] = useState(false);
   const debrief = stats.data?.highlights?.source_id;
-  const vod = stats.data?.latest_vod_id;
 
   const coachActions: Action[] = [
     { title: "Upload media", subtitle: "PDF, MP4, MP3, PNG, JPG", icon: Upload, tile: TILES.purple, onClick: openPicker },
@@ -84,10 +83,10 @@ export function GetStarted() {
     },
     {
       title: "Whiteboard",
-      subtitle: "Draw on a VOD",
+      subtitle: "VODs and blank boards",
       icon: PenTool,
       tile: TILES.light,
-      ...(vod ? { href: `${APP_ROOT}/vods/${vod}?mode=draw` } : { onClick: () => toast("Upload a VOD first") }),
+      href: `${APP_ROOT}/whiteboard`,
     },
   ];
 
@@ -104,11 +103,18 @@ export function GetStarted() {
     subtitle: "View your team's games",
     icon: Film,
     tile: TILES.light,
-    href: `${APP_ROOT}/library/${VOD_FOLDER.slug}`,
+    href: `${APP_ROOT}/whiteboard`,
   };
 
   // Analysts read everything staff see, and upload audio, images and notes.
-  const analystActions: Action[] = [voiceNote, coachActions[2], { ...coachActions[3], tile: TILES.strong }, watchVods];
+  const insights: Action = {
+    title: "Insights",
+    subtitle: "Read what Ryze found",
+    icon: Lightbulb,
+    tile: TILES.light,
+    href: `${APP_ROOT}/insights`,
+  };
+  const analystActions: Action[] = [voiceNote, coachActions[2], { ...coachActions[3], tile: TILES.strong }, insights];
 
   const playerActions: Action[] = [
     voiceNote,

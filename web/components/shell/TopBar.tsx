@@ -33,6 +33,9 @@ function HeaderForPath() {
 function Header({ showPill }: { showPill: boolean }) {
   return (
     <header
+      data-shell
+      // Home hides the page's scrollbar; see globals.css
+      data-home={!showPill || undefined}
       className={cn(
         "sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-3 py-4 md:py-6 frosted",
         showPill && "md:grid md:grid-cols-[1fr_minmax(0,560px)_1fr] md:gap-6",

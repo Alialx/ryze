@@ -112,6 +112,141 @@ class PlaybackOut(BaseModel):
     expires_in: int  # seconds
 
 
+class VodOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    title: str | None
+    filename: str
+    description: str | None
+    duration_seconds: float | None
+    tags: list[str]
+    created_at: datetime
+    drawing_count: int
+    thumbnail_url: str | None  # empty until the thumbnail has been made
+
+
+# --- Whiteboards: positions and sizes are fractions of the frame, so they fit any screen ---
+
+Fraction = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
+Point = tuple[Fraction, Fraction]
+
+
+class ShapeBase(BaseModel):
+    id: uuid.UUID  # made by the browser, so a repeated request adds the shape once
+    color: Literal["purple", "blue", "white", "black"]
+
+
+class PenShape(ShapeBase):
+    type: Literal["pen"]
+    points: list[Point] = Field(min_length=2, max_length=400)
+
+
+class ArrowShape(ShapeBase):
+    model_config = ConfigDict(populate_by_name=True)
+
+    type: Literal["arrow"]
+    start: Point = Field(alias="from")
+    end: Point = Field(alias="to")
+
+
+class CircleShape(ShapeBase):
+    type: Literal["circle"]
+    x: Fraction
+    y: Fraction
+    r: float = Field(gt=0, le=1, allow_inf_nan=False)  # a fraction of the frame's width
+
+
+class TextShape(ShapeBase):
+    type: Literal["text"]
+    x: Fraction
+    y: Fraction
+    text: str = Field(max_length=1000)  # room for a pasted paragraph
+
+    @field_validator("text")
+    @classmethod
+    def clean_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Write something first")
+        return value
+
+
+class ShapeMoveIn(BaseModel):
+    """Where a shape's anchor goes: a line's first point, a circle's centre, or a note's or picture's x and y."""
+
+    x: Fraction
+    y: Fraction
+
+
+class ImagePlace(BaseModel):
+    """Where a pasted picture goes on a board: its top left corner and size."""
+
+    id: uuid.UUID
+    x: Fraction
+    y: Fraction
+    w: float = Field(gt=0, le=1, allow_inf_nan=False)
+    h: float = Field(gt=0, le=1, allow_inf_nan=False)
+
+
+ShapeIn = Annotated[PenShape | ArrowShape | CircleShape | TextShape, Field(discriminator="type")]
+
+
+def _clean_name(value: str | None) -> str | None:
+    return " ".join(value.split()) or None if value is not None else None
+
+
+class DrawingIn(BaseModel):
+    seconds: int = Field(ge=0, le=24 * 3600)
+    label: str | None = Field(default=None, max_length=120)
+    shape: ShapeIn
+
+    _label = field_validator("label")(_clean_name)
+
+
+class DrawingLabelIn(BaseModel):
+    name: str | None = Field(max_length=120)
+
+    _name = field_validator("name")(_clean_name)
+
+
+class BoardIn(BaseModel):
+    name: str = Field(default="Untitled board", max_length=120)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        return _clean_name(value) or "Untitled board"
+
+
+class CanvasPerson(BaseModel):
+    user_id: uuid.UUID | None  # none for the template's drawings
+    name: str
+
+
+class CanvasSummaryOut(BaseModel):
+    """A VOD drawing or a board, without its shapes. name is the label or the title."""
+
+    id: uuid.UUID
+    name: str | None
+    version: int
+    created_by: uuid.UUID | None
+    created_by_name: str | None
+    created_at: datetime
+    people: list[CanvasPerson]  # everyone who drew on it
+    vod_id: uuid.UUID | None
+    seconds: int | None
+
+
+class CanvasOut(CanvasSummaryOut):
+    shapes: list[dict]
+
+
+class ShapeSavedOut(BaseModel):
+    version: int
+    shape: dict
+
+
 class StorageUsageOut(BaseModel):
     backend: str
     used_bytes: int
@@ -136,6 +271,8 @@ class MeOut(BaseModel):
     avatar_url: str | None
     player: PlayerOut | None  # players' roster entry
     tour_done: bool
+    can_view_as: bool  # head coaches may look at the app as another role
+    view_as: MemberRole | None  # set while they do; the rest is then that role's demo teammate
 
 
 class MemberOut(BaseModel):
@@ -143,6 +280,7 @@ class MemberOut(BaseModel):
     display_name: str
     avatar_url: str | None
     role: MemberRole
+    is_demo: bool  # a demo teammate, for viewing as another role
 
 
 class MemberRoleIn(BaseModel):
