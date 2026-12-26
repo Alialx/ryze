@@ -48,6 +48,16 @@ def test_local_files_and_usage(tmp_path: Path) -> None:
     storage.delete(KEY)
     storage.delete(KEY)
     assert storage.size(KEY) is None
+    storage.upload_bytes(b"picture", "boards/a/b.png", "image/png")
+    assert storage.path("boards/a/b.png").read_bytes() == b"picture"
+
+
+def test_r2_stores_pictures_from_memory(r2: R2Storage) -> None:
+    with Stubber(r2.client) as stub:
+        expected = {"Bucket": "test-bucket", "Key": "boards/a/b.png", "Body": b"picture", "ContentType": "image/png"}
+        stub.add_response("put_object", {}, expected)
+        r2.upload_bytes(b"picture", "boards/a/b.png", "image/png")
+        stub.assert_no_pending_responses()
 
 
 @pytest.mark.parametrize("key", ["../secret", "sources/../../secret", ".uploads/x", "C:/x", "/x"])

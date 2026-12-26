@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import get_db
 from app.models import TeamMember
+from app.services.demo import VIEW_ROLES, demo_member
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,13 @@ class Member:
     player_id: uuid.UUID | None
     display_name: str
     avatar_url: str | None
+    # Who is signed in: the head coach while they act as a demo teammate, otherwise the same person
+    signed_in_id: uuid.UUID | None = None
+
+    @property
+    def account_id(self) -> uuid.UUID:
+        """For limits that count per person, so viewing as another role gives nothing extra."""
+        return self.signed_in_id or self.user_id
 
 
 @lru_cache
@@ -77,21 +85,36 @@ def optional_user_id(authorization: Annotated[str | None, Header()] = None) -> u
         return None
 
 
+# A head coach may look at the app as a role with less access, through that role's demo teammate.
+# The web app sends the role with each request.
+ViewAs = Annotated[str | None, Header(alias="X-Ryze-View-As")]
+
+
+def acting_member(db: Session, member: TeamMember, view_as: str | None) -> TeamMember:
+    """Who the request acts as. Only head coaches can switch, so nobody ever gains access."""
+    if member.role == "head_coach" and view_as in VIEW_ROLES:
+        return demo_member(db, member.team_id, view_as)
+    return member
+
+
 def current_member(
     user_id: Annotated[uuid.UUID, Depends(current_user_id)],
     db: Annotated[Session, Depends(get_db)],
+    view_as: ViewAs = None,
 ) -> Member:
     member = db.scalar(select(TeamMember).where(TeamMember.user_id == user_id))
     if member is None:
         # 401, so the web app sends them to the access code screen
         raise HTTPException(401, "Enter an access code to continue")
+    acting = acting_member(db, member, view_as)
     return Member(
+        acting.user_id,
+        acting.team_id,
+        acting.role,
+        acting.player_id,
+        acting.display_name,
+        acting.avatar_url,
         user_id,
-        member.team_id,
-        member.role,
-        member.player_id,
-        member.display_name,
-        member.avatar_url,
     )
 
 

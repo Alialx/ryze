@@ -1,5 +1,6 @@
 import hashlib
 import uuid
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -9,13 +10,14 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import Source
-from app.services.storage import PART_SIZE, signed_url
+from app.routers import uploads
+from app.services.storage import PART_SIZE, PART_URL_SECONDS, LocalStorage, StorageError, signed_url
 
 
 @pytest.fixture(autouse=True)
 def no_processing(monkeypatch: pytest.MonkeyPatch) -> None:
     """These tests are about uploading, so completed files stay queued instead of processing."""
-    monkeypatch.setattr("app.routers.uploads.run_pipeline", lambda source_id: None)
+    monkeypatch.setattr("app.routers.uploads.start_pipeline", lambda source_id, kind: None)
 
 
 def quick_hash(content: bytes) -> str:
@@ -234,6 +236,65 @@ def test_abandoned_upload_restarts(client: TestClient) -> None:
     assert second["duplicate"] is False
     assert second["source"]["id"] == first["source"]["id"]
     assert second["upload_id"] != first["upload_id"]
+
+
+def started(db: Session, upload: dict, days_ago: float) -> Source:
+    """The upload's row, as if it had been started that long ago."""
+    source = db.get(Source, uuid.UUID(upload["source"]["id"]))
+    source.created_at = datetime.now(UTC) - timedelta(days=days_ago)
+    db.commit()
+    return source
+
+
+def test_abandoned_uploads_are_cleared(client: TestClient, db_session: Session, test_settings: Path) -> None:
+    old, recent, done = ([name * 20, f"{name}.mp4"] for name in ("old", "recent", "done"))
+    rows = {}
+    for (content, filename), days in ((old, 1.1), (recent, 0.9), (done, 30)):
+        upload = init(client, content.encode(), filename=filename).json()
+        parts = put_parts(client, upload, content.encode())
+        if filename == "done.mp4":
+            assert complete(client, upload, parts).status_code == 200
+        rows[filename] = started(db_session, upload, days)
+    assert len(stored_files(test_settings)) == 3
+
+    assert uploads.clear_abandoned(db_session) == 1
+    assert [rows[name].status for name in ("old.mp4", "recent.mp4", "done.mp4")] == ["failed", "uploading", "queued"]
+    assert rows["old.mp4"].error == "This upload never finished. Upload the file again."
+    left = stored_files(test_settings)
+    assert len(left) == 2 and test_settings / rows["done.mp4"].object_key in left
+    assert uploads.clear_abandoned(db_session) == 0
+    # The same file can be uploaded again
+    assert init(client, old[0].encode(), filename="old.mp4").json()["duplicate"] is False
+
+
+def test_an_old_file_being_uploaded_again_is_not_abandoned(client: TestClient, db_session: Session) -> None:
+    content = b"from last week"
+    source = started(db_session, init(client, content).json(), 7)
+    again = init(client, content).json()
+    assert again["source"]["id"] == str(source.id)
+    assert uploads.clear_abandoned(db_session) == 0
+    assert complete(client, again, put_parts(client, again, content)).status_code == 200
+
+
+def test_abandoned_uploads_wait_when_storage_fails_or_is_another_one(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = started(db_session, init(client, b"stuck").json(), 2)
+
+    def broken(*_args) -> None:
+        raise StorageError("no connection")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(LocalStorage, "abort_upload", broken)
+        assert uploads.clear_abandoned(db_session) == 0
+    source.storage_backend = "r2"
+    db_session.commit()
+    assert uploads.clear_abandoned(db_session) == 0
+    assert source.status == "uploading"
+
+
+def test_nobody_can_still_be_uploading_when_an_upload_counts_as_abandoned() -> None:
+    assert uploads.ABANDONED_AFTER.total_seconds() > PART_URL_SECONDS
 
 
 def test_abort_after_complete_is_refused(client: TestClient) -> None:

@@ -4,15 +4,16 @@ A stage raises PipelineError with a message people can read when a file can't be
 """
 
 import csv
+import json
 import re
 import shutil
 import subprocess
 import zipfile
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from math import ceil
+from itertools import islice
 from pathlib import Path
 
-import pandas as pd
 from openpyxl import load_workbook
 from pypdf import PdfReader
 from sqlalchemy import delete, select
@@ -23,7 +24,7 @@ from app.models import Insight, Source, Transcript, VodMarker
 from app.services.embedder import get_embedder
 from app.services.llm import Card, TagContext, Tags, get_llm
 from app.services.ocr import get_ocr
-from app.services.storage import get_storage, review_key, thumbs_key
+from app.services.storage import get_storage, poster_key, review_key
 from app.services.transcriber import get_transcriber
 
 MAX_SHEET_ROWS = 200
@@ -36,9 +37,20 @@ MAX_XLSX_ENTRIES = 512
 MAX_XLSX_UNCOMPRESSED_BYTES = 64 * 1024 * 1024
 MAX_XLSX_ENTRY_BYTES = 16 * 1024 * 1024
 MAX_PDF_PAGES = 100
-THUMB_EVERY_SECONDS = 30
-THUMB_COLUMNS = 10
+# What spreadsheet programs export for a cell without a value
+EMPTY_CELLS = frozenset(("", "NA", "N/A", "n/a", "#N/A", "#NA", "<NA>", "NaN", "nan", "NULL", "null", "None"))
+POSTER_WIDTH = 640
+POSTER_TIMEOUT = 60
+# Only real video files are opened, not playlists that point at other files or addresses
+VIDEO_FORMATS = ("-format_whitelist", "mov,mp4,matroska,webm")
 FFMPEG_TIMEOUT = 60 * 60  # an hour, for long VODs
+# A VOD within these limits plays smoothly as it is, so it isn't encoded again
+REVIEW_HEIGHT = 720
+REVIEW_FPS = 30
+READY_BITRATE = 5_000_000  # bits per second
+READY_H264 = ("Constrained Baseline", "Baseline", "Main", "High")
+READY_AAC = ("LC", "HE-AAC", "HE-AACv2")
+KEYFRAME_WINDOW = 20  # seconds; seeking is slow when there are fewer than two keyframes in it
 
 
 class PipelineError(Exception):
@@ -139,6 +151,66 @@ def _probe(path: Path) -> tuple[float | None, bool]:
     return duration, has_audio
 
 
+def _browser_ready(path: Path, duration: float) -> bool:
+    """Whether every browser can play these streams well. Anything missing or unusual counts as no."""
+    result = _run([
+        _tool("ffprobe"), "-v", "error", "-show_entries",
+        "format=bit_rate:stream=codec_type,codec_name,profile,pix_fmt,height,avg_frame_rate,field_order",
+        "-of", "json", str(path),
+    ])
+    try:
+        found = json.loads(result.stdout)
+        videos = [s for s in found["streams"] if s["codec_type"] == "video"]
+        sounds = [s for s in found["streams"] if s["codec_type"] == "audio"]
+        video = videos[0]
+        frames, seconds = map(int, video["avg_frame_rate"].split("/"))
+        ready = (
+            result.returncode == 0
+            and len(videos) == 1
+            and video["codec_name"] == "h264"
+            and video["profile"] in READY_H264
+            and video["pix_fmt"] == "yuv420p"
+            and video["field_order"] == "progressive"
+            and video["height"] <= REVIEW_HEIGHT
+            and 0 < frames <= (REVIEW_FPS + 0.01) * seconds
+            and all(s["codec_name"] == "aac" and s["profile"] in READY_AAC for s in sounds)
+            and int(found["format"]["bit_rate"]) <= READY_BITRATE
+        )
+    except (ValueError, KeyError, IndexError):
+        return False
+    if not ready or duration <= KEYFRAME_WINDOW:
+        return ready
+    packets = _run([
+        _tool("ffprobe"), "-v", "error", "-select_streams", "v:0", "-read_intervals", f"%+{KEYFRAME_WINDOW}",
+        "-show_entries", "packet=flags", "-of", "csv=p=0", str(path),
+    ])
+    return sum(line.startswith("K") for line in packets.stdout.splitlines()) >= 2
+
+
+def probe_vod(media: str) -> float | None:
+    """A VOD's length in seconds. media is a path or an address."""
+    result = subprocess.run(
+        [_tool("ffprobe"), "-v", "error", *VIDEO_FORMATS, "-show_entries", "format=duration", "-of", "csv=p=0", media],
+        capture_output=True, text=True, timeout=POSTER_TIMEOUT, check=False,
+    )
+    try:
+        return float(result.stdout.strip())
+    except ValueError:
+        return None
+
+
+def write_poster(media: str, duration: float, picture: Path) -> bool:
+    """Save a still from a fifth of the way in, past the loading screens."""
+    result = subprocess.run(
+        [
+            _tool("ffmpeg"), "-y", "-v", "error", *VIDEO_FORMATS, "-ss", f"{duration / 5:.2f}", "-i", media,
+            "-frames:v", "1", "-vf", f"scale='min({POSTER_WIDTH},iw)':-2", "-q:v", "4", str(picture),
+        ],
+        capture_output=True, text=True, timeout=POSTER_TIMEOUT, check=False,
+    )
+    return result.returncode == 0 and picture.exists()
+
+
 def prepare_media(job: Job) -> None:
     assert job.original is not None
     ffmpeg = _tool("ffmpeg")
@@ -167,46 +239,41 @@ def _prepare_vod(job: Job, ffmpeg: str, duration: float) -> None:
     assert job.original is not None
     storage = get_storage(job.source.storage_backend)
 
-    # Remux to MP4 with the index at the front, so the browser can start playing at once.
-    remuxed = job.workdir / "remuxed.mp4"
-    remux = _run([
-        ffmpeg, "-y", "-v", "error", "-i", str(job.original),
-        "-c", "copy", "-movflags", "+faststart", str(remuxed),
-    ])
-    if remux.returncode != 0:
-        remuxed.unlink(missing_ok=True)
+    def encode(to: Path) -> bool:
+        return _run([
+            ffmpeg, "-y", "-v", "error", "-i", str(job.original),
+            "-vf", f"scale=-2:'min({REVIEW_HEIGHT},ih)'", "-fpsmax", str(REVIEW_FPS),
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+            "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(to),
+        ]).returncode == 0
 
-    # The 720p review copy the VOD screen plays. Falls back to the remuxed original.
-    review = job.workdir / "review.mp4"
-    encode = _run([
-        ffmpeg, "-y", "-v", "error", "-i", str(job.original),
-        "-vf", "scale=-2:'min(720,ih)'", "-fpsmax", "30",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-        "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(review),
-    ])
-    if encode.returncode == 0:
-        playable = review
-    elif remuxed.exists():
-        playable = remuxed
+    def repack(to: Path) -> bool:
+        """The same picture and sound in an MP4, which takes seconds."""
+        return _run([
+            ffmpeg, "-y", "-v", "error", "-i", str(job.original), "-map", "0:v:0", "-map", "0:a:0?",
+            "-c", "copy", "-movflags", "+faststart", str(to),
+        ]).returncode == 0
+
+    # The VOD screen plays the 720p review copy, or the original when there is none.
+    ready = _browser_ready(job.original, duration)
+    if ready and job.ext == "mp4":
+        playable = job.original
     else:
-        raise PipelineError("Ryze couldn't make a playable copy of this video. It may be damaged.")
-    key = review_key(job.source.id)
-    storage.upload_file(playable, key, "video/mp4")
-    job.source.review_key = key
+        playable = job.workdir / "review.mp4"
+        # Each is the other's fallback
+        tries = (repack, encode) if ready else (encode, repack)
+        if not any(make(playable) for make in tries):
+            raise PipelineError("Ryze couldn't make a playable copy of this video. It may be damaged.")
+        key = review_key(job.source.id)
+        storage.upload_file(playable, key, "video/mp4")
+        job.source.review_key = key
 
-    # One small frame every 30 seconds, tiled into a single image for timeline previews.
-    frames = max(1, ceil(duration / THUMB_EVERY_SECONDS))
-    rows = ceil(frames / THUMB_COLUMNS)
-    sprite = job.workdir / "thumbs.jpg"
-    thumbs = _run([
-        ffmpeg, "-y", "-v", "error", "-i", str(job.original),
-        "-vf", f"fps=1/{THUMB_EVERY_SECONDS},scale=160:-2,tile={THUMB_COLUMNS}x{rows}",
-        "-frames:v", "1", "-q:v", "5", str(sprite),
-    ])
-    if thumbs.returncode == 0 and sprite.exists():
-        key = thumbs_key(job.source.id)
-        storage.upload_file(sprite, key, "image/jpeg")
-        job.source.thumbs_key = key
+    if not job.source.poster_key:
+        picture = job.workdir / "poster.jpg"
+        if write_poster(str(playable), duration, picture):
+            key = poster_key(job.source.id)
+            storage.upload_file(picture, key, "image/jpeg")
+            job.source.poster_key = key
 
 
 # --- extract (documents and images) ----------------------------------------------------
@@ -219,25 +286,35 @@ def _read_text(path: Path) -> str:
         return raw.decode("cp1252", errors="replace")
 
 
-def _read_csv(path: Path) -> pd.DataFrame:
-    """Check the header before pandas loads a bounded number of rows and columns."""
+@dataclass
+class Sheet:
+    columns: list[str]
+    rows: list[list[str]]  # empty cells are ""
+
+
+def _sheet(header: Iterable[object], rows: Iterable[Iterable[object]]) -> Sheet:
+    def text(cell: object) -> str:
+        return "" if cell is None else str(cell).strip()
+
+    return Sheet([text(name) for name in header], [[text(cell) for cell in row] for row in rows])
+
+
+def _read_csv(path: Path) -> Sheet:
+    """A bounded number of rows and columns, with each cell just as it was written."""
     with path.open("r", encoding="utf-8-sig", errors="replace", newline="") as file:
-        header_line = file.readline(MAX_CSV_HEADER_BYTES + 1)
-    if len(header_line) > MAX_CSV_HEADER_BYTES:
-        raise PipelineError("This spreadsheet has an oversized header.")
-    try:
-        header = next(csv.reader([header_line]))
-    except csv.Error as error:
-        raise PipelineError("This spreadsheet has an invalid header.") from error
-    if not header or len(header) > MAX_SHEET_COLUMNS:
-        raise PipelineError(f"Spreadsheets can have up to {MAX_SHEET_COLUMNS} columns.")
-    return pd.read_csv(
-        path,
-        encoding="utf-8-sig",
-        encoding_errors="replace",
-        nrows=MAX_SHEET_ROWS,
-        usecols=range(len(header)),
-    )
+        if len(file.readline(MAX_CSV_HEADER_BYTES + 1)) > MAX_CSV_HEADER_BYTES:
+            raise PipelineError("This spreadsheet has an oversized header.")
+        file.seek(0)
+        lines = csv.reader(file)
+        try:
+            header = next(lines, [])
+        except csv.Error as error:
+            raise PipelineError("This spreadsheet has an invalid header.") from error
+        if not header or len(header) > MAX_SHEET_COLUMNS:
+            raise PipelineError(f"Spreadsheets can have up to {MAX_SHEET_COLUMNS} columns.")
+        sheet = _sheet(header, (row[:MAX_SHEET_COLUMNS] for row in islice(filter(None, lines), MAX_SHEET_ROWS)))
+    sheet.rows = [["" if cell in EMPTY_CELLS else cell for cell in row] for row in sheet.rows]
+    return sheet
 
 
 def _check_xlsx_archive(path: Path) -> None:
@@ -254,7 +331,7 @@ def _check_xlsx_archive(path: Path) -> None:
         raise PipelineError("This spreadsheet is damaged or incomplete.") from error
 
 
-def _read_xlsx(path: Path) -> dict[str, pd.DataFrame]:
+def _read_xlsx(path: Path) -> dict[str, Sheet]:
     _check_xlsx_archive(path)
     try:
         workbook = load_workbook(path, read_only=True, data_only=True, keep_links=False)
@@ -264,7 +341,7 @@ def _read_xlsx(path: Path) -> dict[str, pd.DataFrame]:
     try:
         if len(workbook.worksheets) > MAX_SHEETS:
             raise PipelineError(f"Spreadsheets can have up to {MAX_SHEETS} sheets.")
-        frames: dict[str, pd.DataFrame] = {}
+        sheets: dict[str, Sheet] = {}
         for sheet in workbook.worksheets:
             rows = list(
                 sheet.iter_rows(
@@ -273,28 +350,26 @@ def _read_xlsx(path: Path) -> dict[str, pd.DataFrame]:
                     values_only=True,
                 )
             )
-            if not rows:
-                continue
-            header = [value if value is not None else f"Column {index + 1}" for index, value in enumerate(rows[0])]
-            frames[sheet.title] = pd.DataFrame(rows[1:], columns=header)
-        return frames
+            if rows:
+                sheets[sheet.title] = _sheet(rows[0], rows[1:])
+        return sheets
     finally:
         workbook.close()
 
 
-def _sheet_text(frames: dict[str, pd.DataFrame]) -> str:
+def _sheet_text(sheets: dict[str, Sheet]) -> str:
     """Each row as a sentence of "column: value" pairs, so it reads like notes."""
     lines = []
-    for name, frame in frames.items():
-        frame = frame.dropna(how="all").head(MAX_SHEET_ROWS)
-        if frame.empty:
-            continue
-        if len(frames) > 1:
-            lines.append(f"{name}.")
-        for _, row in frame.iterrows():
-            pairs = [f"{column}: {value}" for column, value in row.items() if pd.notna(value)]
+    for name, sheet in sheets.items():
+        sentences = []
+        for row in sheet.rows:
+            names = sheet.columns + [""] * (len(row) - len(sheet.columns))
+            pairs = [f"{names[n] or f'Column {n + 1}'}: {cell}" for n, cell in enumerate(row) if cell]
             if pairs:
-                lines.append(", ".join(pairs) + ".")
+                sentences.append(", ".join(pairs) + ".")
+        if sentences and len(sheets) > 1:
+            lines.append(f"{name}.")
+        lines += sentences
     return "\n".join(lines)
 
 
@@ -319,10 +394,10 @@ def extract(job: Job) -> None:
             job.text = "\n".join(pages)
         elif kind == "sheet":
             if job.ext == "csv":
-                frames = {"Sheet": _read_csv(job.original)}
+                sheets = {"Sheet": _read_csv(job.original)}
             else:
-                frames = _read_xlsx(job.original)
-            job.text = _sheet_text(frames)
+                sheets = _read_xlsx(job.original)
+            job.text = _sheet_text(sheets)
         elif kind == "note":
             job.text = _read_text(job.original)
         elif kind == "image":

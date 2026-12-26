@@ -11,6 +11,7 @@ import tempfile
 import time
 import uuid
 from collections.abc import Callable, Iterator
+from concurrent.futures import Executor, ThreadPoolExecutor
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 
@@ -28,6 +29,10 @@ logger = logging.getLogger(__name__)
 
 GENERIC_ERROR = "Something went wrong while processing this file. Try processing it again."
 INTERRUPTED_ERROR = "Processing was interrupted. Try processing it again."
+
+# Videos and recordings wait their turn: ffmpeg already uses every core, so two at once
+# finish no sooner and need twice the memory and disk. Tests replace this to run them inline.
+media_jobs: Executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="media")
 
 
 @contextmanager
@@ -77,8 +82,23 @@ def _job(db: Session, source: Source, workdir: Path) -> Job:
     )
 
 
+def start_pipeline(source_id: uuid.UUID, kind: str) -> None:
+    """Process a queued source, called as a FastAPI background task. Media stays queued until its turn."""
+    if kind in ("vod", "audio"):
+        media_jobs.submit(_run_media, source_id)
+    else:
+        run_pipeline(source_id)
+
+
+def _run_media(source_id: uuid.UUID) -> None:
+    try:
+        run_pipeline(source_id)
+    except Exception:  # nobody waits for the result, so it would be lost
+        logger.exception("Processing source %s stopped unexpectedly", source_id)
+
+
 def run_pipeline(source_id: uuid.UUID) -> None:
-    """Process one queued source. Called as a FastAPI background task."""
+    """Process one queued source."""
     with open_session() as db:
         source = db.get(Source, source_id)
         if source is None or source.status != "queued":

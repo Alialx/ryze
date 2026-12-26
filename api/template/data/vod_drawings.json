@@ -5,10 +5,10 @@
     "seconds": 108,
     "label": "Where we should have warded before drake",
     "shapes": [
-      { "type": "circle", "x": 0.62, "y": 0.66, "r": 0.05, "color": "purple" },
-      { "type": "circle", "x": 0.70, "y": 0.58, "r": 0.05, "color": "purple" },
-      { "type": "arrow", "from": [0.48, 0.80], "to": [0.60, 0.68], "color": "purple" },
-      { "type": "text", "x": 0.66, "y": 0.50, "text": "Ward here first", "color": "purple" }
+      { "id": "95340082-1bc4-5651-a84d-d70cdb0ba88d", "author_id": null, "author_name": "Head coach", "type": "circle", "x": 0.62, "y": 0.66, "r": 0.05, "color": "purple" },
+      { "id": "0bbd9b10-6129-5515-bbdf-0fb39aa9b025", "author_id": null, "author_name": "Head coach", "type": "circle", "x": 0.70, "y": 0.58, "r": 0.05, "color": "purple" },
+      { "id": "1440b6e2-8ec9-51c6-849b-7ed708fc8412", "author_id": null, "author_name": "Head coach", "type": "arrow", "from": [0.48, 0.80], "to": [0.60, 0.68], "color": "purple" },
+      { "id": "206e3a41-c715-5e58-9650-5d744bcc43bc", "author_id": null, "author_name": "Head coach", "type": "text", "x": 0.66, "y": 0.50, "text": "Ward here first", "color": "purple" }
     ]
   }
 ]

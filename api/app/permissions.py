@@ -16,6 +16,7 @@ S = TypeVar("S", bound=Select)
 
 ABILITY_ROLES = {
     "manage_team": frozenset({"head_coach"}),
+    "invite_members": frozenset({"coach"}),
     "manage_content": frozenset({"coach"}),
     "view_staff_insights": frozenset({"coach", "analyst"}),
     "view_all_tasks": frozenset({"coach", "analyst"}),

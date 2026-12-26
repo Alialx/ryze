@@ -66,8 +66,8 @@ def review_key(source_id: uuid.UUID) -> str:
     return f"vods/{source_id}/review.mp4"
 
 
-def thumbs_key(source_id: uuid.UUID) -> str:
-    return f"vods/{source_id}/thumbs.jpg"
+def poster_key(source_id: uuid.UUID) -> str:
+    return f"vods/{source_id}/poster.jpg"
 
 
 class Storage(ABC):
@@ -93,6 +93,10 @@ class Storage(ABC):
     def get_url(self, key: str) -> str:
         """URL to read an object, with range support. A relative URL is served by this API."""
 
+    def media_input(self, key: str) -> str:
+        """What ffmpeg opens to read an object without copying all of it first."""
+        return self.get_url(key)
+
     @abstractmethod
     def size(self, key: str) -> int | None:
         """Object size in bytes, or None if it does not exist."""
@@ -100,6 +104,10 @@ class Storage(ABC):
     @abstractmethod
     def upload_file(self, path: Path, key: str, mime: str) -> None:
         """Store a file from disk. Used by the pipeline."""
+
+    @abstractmethod
+    def upload_bytes(self, data: bytes, key: str, mime: str) -> None:
+        """Store something small that is already in memory, such as a picture."""
 
     @abstractmethod
     def download_file(self, key: str, path: Path) -> None:
@@ -118,8 +126,9 @@ class LocalStorage(Storage):
     """Objects are files under STORAGE_DIR; unfinished parts live in .uploads/."""
 
     name = "local"
-    # template/ holds the template team's shared media; teams/ and avatars/ hold logos and pictures
-    PREFIXES = ("sources", "vods", "template", "teams", "avatars")
+    # template/ holds the template team's shared media; teams/ and avatars/ hold logos and pictures;
+    # boards/ holds pictures pasted onto whiteboards
+    PREFIXES = ("sources", "vods", "template", "teams", "avatars", "boards")
 
     def __init__(self, root: Path) -> None:
         self.root = root.resolve()
@@ -170,6 +179,9 @@ class LocalStorage(Storage):
     def get_url(self, key: str) -> str:
         return signed_url(f"/files/{key}", PLAYBACK_URL_SECONDS)
 
+    def media_input(self, key: str) -> str:
+        return str(self.path(key))
+
     def size(self, key: str) -> int | None:
         path = self.root / key
         return path.stat().st_size if path.is_file() else None
@@ -178,6 +190,11 @@ class LocalStorage(Storage):
         target = self.path(key)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, target)
+
+    def upload_bytes(self, data: bytes, key: str, mime: str) -> None:
+        target = self.path(key)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
 
     def download_file(self, key: str, path: Path) -> None:
         shutil.copyfile(self.path(key), path)
@@ -278,6 +295,10 @@ class R2Storage(Storage):
         with _r2_errors():
             self.client.upload_file(str(path), self.bucket, key, ExtraArgs={"ContentType": mime})
 
+    def upload_bytes(self, data: bytes, key: str, mime: str) -> None:
+        with _r2_errors():
+            self.client.put_object(Bucket=self.bucket, Key=key, Body=data, ContentType=mime)
+
     def download_file(self, key: str, path: Path) -> None:
         with _r2_errors():
             self.client.download_file(self.bucket, key, str(path))
@@ -308,6 +329,16 @@ def _r2_client(account_id: str, access_key_id: str, secret_access_key: str) -> A
             response_checksum_validation="when_required",
         ),
     )
+
+
+@lru_cache(maxsize=2048)
+def _steady_url(backend: str, key: str, half_hour: int) -> str:
+    return get_storage(backend).get_url(key)
+
+
+def steady_url(backend: str, key: str) -> str:
+    """A signed URL that stays the same for up to half an hour, so browsers don't load a picture again."""
+    return _steady_url(backend, key, int(time.time() // (PLAYBACK_URL_SECONDS / 2)))
 
 
 def get_storage(backend: str | None = None) -> Storage:

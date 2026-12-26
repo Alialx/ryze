@@ -17,7 +17,7 @@ from app.db import get_db
 from app.models import SOURCE_KINDS, SOURCE_STATUSES, Insight, Source, Transcript
 from app.permissions import can, visible_insights
 from app.pipeline.progress import broker
-from app.pipeline.runner import progress_event, run_pipeline
+from app.pipeline.runner import progress_event, start_pipeline
 from app.schemas import SourceDetailOut, SourceOut
 from app.services.storage import get_storage
 
@@ -105,7 +105,7 @@ def process_source(
     source.stage = None
     source.error = None
     db.commit()
-    background.add_task(run_pipeline, source.id)
+    background.add_task(start_pipeline, source.id, source.kind)
     return source
 
 

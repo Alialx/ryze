@@ -1,5 +1,6 @@
 import uuid
 from collections.abc import Callable, Iterator
+from concurrent.futures import Executor
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -52,6 +53,13 @@ def db_session() -> Iterator[Session]:
         connection.close()
 
 
+class InlineExecutor(Executor):
+    """Runs each job at once, in the test's own thread."""
+
+    def submit(self, fn, /, *args, **kwargs):
+        fn(*args, **kwargs)
+
+
 @pytest.fixture
 def client_as(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[str], TestClient]]:
     """Create a test client whose server-side membership has the requested role."""
@@ -73,6 +81,7 @@ def client_as(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> Iterator[
         yield db_session  # the pipeline shares the rolled-back session; it isn't closed
 
     monkeypatch.setattr(runner, "open_session", test_session)
+    monkeypatch.setattr(runner, "media_jobs", InlineExecutor())
 
     def make_client(role: str) -> TestClient:
         if role not in MEMBER_ROLES:

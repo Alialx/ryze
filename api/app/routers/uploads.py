@@ -7,6 +7,7 @@ import hashlib
 import logging
 import os
 import uuid
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urljoin
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
@@ -20,7 +21,8 @@ from app.db import get_db
 from app.media_types import FILE_TYPES, extension
 from app.models import Player, Source
 from app.permissions import can, upload_player_id
-from app.pipeline.runner import run_pipeline
+from app.pipeline.posters import make_posters
+from app.pipeline.runner import start_pipeline
 from app.schemas import (
     SourceOut,
     UploadAbortIn,
@@ -41,6 +43,9 @@ from app.services.storage import (
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/uploads", tags=["uploads"])
 signed_router = APIRouter(prefix="/uploads", tags=["uploads"])
+
+# Longer than the links for sending parts last, so nobody can still be uploading.
+ABANDONED_AFTER = timedelta(days=1)
 
 
 def part_count(size_bytes: int) -> int:
@@ -94,18 +99,50 @@ def check_limits(db: Session, team_id: uuid.UUID, size_bytes: int, except_id: uu
         )
 
 
-def discard_files(source: Source) -> None:
-    """Remove an earlier attempt's files. A storage problem is logged, not raised."""
+def discard_files(source: Source) -> bool:
+    """Remove an earlier attempt's files. A storage problem is logged and returns False."""
     try:
         storage = get_storage(source.storage_backend)
         if source.upload_id:
             storage.abort_upload(source.object_key, source.upload_id)
-        for key in (source.object_key, source.review_key, source.thumbs_key):
+        for key in (source.object_key, source.review_key, source.thumbs_key, source.poster_key):
             # Sources copied from the template team share its files, which must survive.
             if key and str(source.id) in key:
                 storage.delete(key)
     except StorageError as error:
         logger.warning("Could not clean up files for source %s: %s", source.id, error)
+        return False
+    return True
+
+
+def mark_failed(source: Source, error: str) -> None:
+    source.upload_id = None
+    source.status = "failed"
+    source.stage = "failed"
+    source.error = error
+
+
+def clear_abandoned(db: Session) -> int:
+    """Delete the parts of uploads that were never finished, such as when the browser was closed."""
+    abandoned = (
+        Source.status == "uploading",
+        Source.created_at < datetime.now(UTC) - ABANDONED_AFTER,
+        Source.storage_backend == get_settings().storage_backend,  # the files this server can reach
+    )
+    cleared = 0
+    for source_id in db.scalars(select(Source.id).where(*abandoned)).all():
+        # Checked again under a lock: someone may be starting the same file again right now
+        source = db.scalar(
+            select(Source)
+            .where(Source.id == source_id, *abandoned)
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
+        )
+        if source is not None and discard_files(source):  # if not, the next start tries again
+            mark_failed(source, "This upload never finished. Upload the file again.")
+            cleared += 1
+        db.commit()
+    return cleared
 
 
 @router.post("/init", response_model=UploadInitOut)
@@ -155,6 +192,7 @@ def init_upload(
     else:
         # The same file was aborted, abandoned or failed: start again on the same row.
         discard_files(source)
+        source.created_at = datetime.now(UTC)  # so clear_abandoned sees a new upload
 
     key = original_key(source.id, ext)
     upload_id = storage.start_upload(key, mime)
@@ -172,6 +210,7 @@ def init_upload(
     source.object_key = key
     source.review_key = None
     source.thumbs_key = None
+    source.poster_key = None
     source.duration_seconds = None
     source.upload_id = upload_id
     source.player_id = player_id
@@ -232,9 +271,7 @@ def complete_upload(
 
     if storage.size(source.object_key) != source.size_bytes:
         discard_files(source)
-        source.status = "failed"
-        source.stage = "failed"
-        source.error = "The uploaded file is not the expected size. Try uploading it again."
+        mark_failed(source, "The uploaded file is not the expected size. Try uploading it again.")
         db.commit()
         raise HTTPException(400, source.error)
 
@@ -242,7 +279,9 @@ def complete_upload(
     source.stage = None
     db.commit()
     if payload.process:
-        background.add_task(run_pipeline, source.id)
+        background.add_task(start_pipeline, source.id, source.kind)
+    elif source.kind == "vod":
+        background.add_task(make_posters, [source.id])
     return source
 
 
@@ -256,10 +295,7 @@ def abort_upload(
     if source.status != "uploading":
         raise HTTPException(409, "This upload has already finished")
     discard_files(source)
-    source.upload_id = None
-    source.status = "failed"
-    source.stage = "failed"
-    source.error = "Upload cancelled"
+    mark_failed(source, "Upload cancelled")
     db.commit()
     return source
 
