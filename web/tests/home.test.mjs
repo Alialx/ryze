@@ -4,13 +4,14 @@ import test from "node:test";
 import {
   avatarStack,
   changeBadge,
+  dueDate,
   groupByDay,
-  initials,
   shortDate,
   summaryLine,
   taskStatusPill,
   timeOfDay,
 } from "../lib/home.ts";
+import { initials } from "../lib/avatars.ts";
 
 test("the greeting follows the time of day", () => {
   assert.equal(timeOfDay(null), "Hello");
@@ -55,4 +56,9 @@ test("the schedule groups events by the viewer's day, today first", () => {
   );
   assert.deepEqual(groups.map((g) => [g.label, g.events.length]), [["Today", 2], ["Tomorrow", 1], ["Thu 17", 1]]);
   assert.equal(shortDate("2026-12-13"), "Dec 13, 2026");
+});
+
+test("due dates show the year only when it is not this year", () => {
+  assert.equal(dueDate("2026-12-29", 2026), "Dec 29");
+  assert.equal(dueDate("2027-01-01", 2026), "Jan 1, 2027");
 });

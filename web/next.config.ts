@@ -18,6 +18,8 @@ if (!hasSatoshi) {
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // VODs moved to the Whiteboard page; old links still work
+  redirects: async () => [{ source: "/app/library/vods", destination: "/app/whiteboard", permanent: false }],
   turbopack: {
     resolveAlias: {
       "heading-font": hasSatoshi ? "./app/fonts/satoshi.ts" : "./app/fonts/mona-sans.ts",

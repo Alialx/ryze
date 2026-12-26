@@ -653,7 +653,8 @@ export function getAskAI(): AskAI {
   return cachedAskAI;
 }
 
-type ApiOptions = { apiBaseUrl?: string; fetcher?: typeof fetch };
+/** viewAs: the role a head coach is viewing as, passed on to the API, which checks it. */
+type ApiOptions = { apiBaseUrl?: string; fetcher?: typeof fetch; viewAs?: string | null };
 
 function apiCaller(authorization: string, options: ApiOptions) {
   const apiBaseUrl = (options.apiBaseUrl ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
@@ -664,6 +665,7 @@ function apiCaller(authorization: string, options: ApiOptions) {
       headers: {
         Accept: "application/json",
         Authorization: authorization,
+        ...(options.viewAs && { "X-Ryze-View-As": options.viewAs }),
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),

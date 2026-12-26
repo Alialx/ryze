@@ -1,12 +1,15 @@
 /** The signed-in user: their Supabase session, access code and team role. */
 import { useMe } from "@/lib/api";
-import { roleAccess, type RoleAccess } from "@/lib/roles";
+import { APP_ROOT } from "@/lib/nav";
+import { roleAccess, type InviteRole, type RoleAccess } from "@/lib/roles";
 import { getSupabase } from "@/lib/supabase";
 
 export { isStaff, type MemberRole } from "@/lib/roles";
 
 const JOINED_KEY = "ryze-joined";
 const SIGNED_OUT_KEY = "ryze-signed-out";
+// Per tab, so two tabs can show two roles side by side
+const VIEW_AS_KEY = "ryze-view-as";
 // Left by the old role picker; nothing reads it any more.
 const OLD_ROLE_KEY = "ryze-role";
 
@@ -19,6 +22,20 @@ export function useMemberRole(): RoleAccess {
 export async function getAccessToken(): Promise<string | null> {
   const { data } = await getSupabase().auth.getSession();
   return data.session?.access_token ?? null;
+}
+
+/** The sign-in headers for a request, with the role a head coach is viewing as. */
+export function authHeaders(token: string | null, withView = true): Record<string, string> {
+  if (!token) return {};
+  const viewAs = withView && sessionStorage.getItem(VIEW_AS_KEY);
+  return { Authorization: `Bearer ${token}`, ...(viewAs && { "X-Ryze-View-As": viewAs }) };
+}
+
+/** Shows this tab as another role, or as the head coach again. Reloads, so nothing from the last role stays. */
+export function switchView(role: InviteRole | null): void {
+  if (role) sessionStorage.setItem(VIEW_AS_KEY, role);
+  else sessionStorage.removeItem(VIEW_AS_KEY);
+  window.location.assign(APP_ROOT);
 }
 
 let sessionConfirmed = false;
@@ -41,6 +58,7 @@ export async function hasJoinedTeam(): Promise<boolean> {
 
 /** Called when the API refuses the session, so the access code screen can explain why. */
 export function markSignedOut(): void {
+  sessionStorage.removeItem(VIEW_AS_KEY);
   localStorage.removeItem(JOINED_KEY);
   sessionStorage.setItem(SIGNED_OUT_KEY, "1");
 }
@@ -54,6 +72,7 @@ export function takeSignedOutNotice(): string | null {
 
 /** Remembers that this browser is in a team, so the access screen can offer to continue. */
 export function markJoined(): void {
+  sessionStorage.removeItem(VIEW_AS_KEY);
   localStorage.setItem(JOINED_KEY, "1");
   localStorage.removeItem(OLD_ROLE_KEY);
 }
@@ -63,6 +82,7 @@ export async function signOut(): Promise<void> {
   await getSupabase().auth.signOut().catch((error) => console.error("[ryze] Sign out failed:", error));
   localStorage.removeItem(OLD_ROLE_KEY);
   localStorage.removeItem(JOINED_KEY);
+  sessionStorage.removeItem(VIEW_AS_KEY);
 }
 
 /** Signs in anonymously unless this browser already has a session. */

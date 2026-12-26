@@ -2,12 +2,22 @@
  * Typed client for the Ryze API, with TanStack Query hooks.
  * Base URL comes from NEXT_PUBLIC_API_URL (web/.env.local), default http://localhost:8000.
  */
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery as useTanstackQuery,
+  useQueryClient,
+  type QueryKey,
+  type UseQueryOptions,
+  type UseQueryResult,
+} from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
 
 import { ACCESS_PATH } from "@/lib/nav";
+import type { Canvas, CanvasSummary, NewShape, Point, Shape } from "@/lib/drawing";
 import type { InviteRole, MemberRole } from "@/lib/roles";
 import { responseData } from "@/lib/api-response";
-import { getAccessToken, isSessionConfirmed, markSignedOut } from "@/lib/session";
+import { authHeaders, getAccessToken, isSessionConfirmed, markSignedOut } from "@/lib/session";
 import type { SourceKind, UploadedPart } from "@/lib/uploads";
 
 export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
@@ -50,6 +60,10 @@ export interface Me {
   /** A player's roster entry */
   player: Player | null;
   tour_done: boolean;
+  /** Head coaches may look at the app as another role */
+  can_view_as: boolean;
+  /** Set while they do; the rest is then that role's demo teammate */
+  view_as: InviteRole | null;
 }
 
 export interface TeamMember {
@@ -57,6 +71,8 @@ export interface TeamMember {
   display_name: string;
   avatar_url: string | null;
   role: MemberRole;
+  /** A demo teammate, for viewing as another role */
+  is_demo: boolean;
 }
 
 export interface Invite {
@@ -159,10 +175,6 @@ export interface AskProviderStatus {
   checked_at: string;
 }
 
-export interface Health {
-  status: "ok";
-}
-
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -191,7 +203,8 @@ export async function apiRequest(path: string, init?: RequestInit, { isPublic = 
     ...init,
     headers: {
       Accept: "application/json",
-      ...(token && { Authorization: `Bearer ${token}` }),
+      // Joining a team is about who is signed in, whatever role they are viewing as
+      ...authHeaders(token, !isPublic),
       ...init?.headers,
     },
   });
@@ -236,7 +249,7 @@ async function postAsk(question: string, chatId: string | null): Promise<AskAnsw
     headers: {
       Accept: "application/json",
       "Content-Type": "application/json",
-      ...(token && { Authorization: `Bearer ${token}` }),
+      ...authHeaders(token),
     },
     body: JSON.stringify({ question, chat_id: chatId }),
   });
@@ -259,7 +272,7 @@ async function getAskStatus(): Promise<AskProviderStatus> {
     method: "GET",
     headers: {
       Accept: "application/json",
-      ...(token && { Authorization: `Bearer ${token}` }),
+      ...authHeaders(token),
     },
     cache: "no-store",
   });
@@ -273,6 +286,23 @@ async function getAskStatus(): Promise<AskProviderStatus> {
     throw new ApiError(response.status, `GET /api/ask failed with ${response.status}`, detail);
   }
   return responseData<AskProviderStatus>(response);
+}
+
+/** Drawings on VOD frames, or blank boards: also the start of their API paths. */
+export type CanvasKind = "drawings" | "boards";
+
+export interface Vod {
+  id: string;
+  title: string | null;
+  filename: string;
+  description: string | null;
+  duration_seconds: number | null;
+  tags: string[];
+  created_at: string;
+  /** Saved drawings, listed as Notes on the VOD's page */
+  drawing_count: number;
+  /** Made once by the API; empty until then, or when the video can't be read */
+  thumbnail_url: string | null;
 }
 
 export type SourceStatus = "uploading" | "queued" | "processing" | "ready" | "stored" | "failed";
@@ -442,7 +472,6 @@ function sendJson<T>(method: "PATCH" | "POST", path: string, body: unknown): Pro
 }
 
 export const api = {
-  health: () => apiFetch<Health>("/health"),
   players: () => apiFetch<Player[]>("/players"),
   opponents: () => apiFetch<Opponent[]>("/opponents"),
   storageUsage: () => apiFetch<StorageUsage>("/storage/usage"),
@@ -495,14 +524,37 @@ export const api = {
     if (playerId) form.set("player_id", playerId);
     return apiFetch<Me>(`/invites/${encodeURIComponent(token)}/redeem`, { method: "POST", body: form });
   },
+  vods: () => apiFetch<Vod[]>("/vods"),
+  playback: (vodId: string) => apiFetch<{ url: string; expires_in: number }>(`/vods/${vodId}/playback`),
+  drawings: (vodId: string) => apiFetch<CanvasSummary[]>(`/drawings?${query({ vod_id: vodId })}`),
+  createDrawing: (vodId: string, seconds: number, shape: NewShape) =>
+    postJson<Canvas>(`/vods/${vodId}/drawings`, { seconds, shape }),
+  boards: () => apiFetch<CanvasSummary[]>("/boards"),
+  createBoard: () => postJson<Canvas>("/boards", {}),
+  addShape: (kind: CanvasKind, id: string, shape: NewShape) =>
+    postJson<{ version: number; shape: Shape }>(`/${kind}/${id}/shapes`, shape),
+  addBoardImage: (boardId: string, shape: NewShape & { type: "image" }, file: Blob) => {
+    const form = new FormData();
+    for (const field of ["id", "x", "y", "w", "h"] as const) form.set(field, String(shape[field]));
+    form.set("file", file, "pasted");
+    return apiFetch<{ version: number; shape: Shape }>(`/boards/${boardId}/images`, { method: "POST", body: form });
+  },
+  boardImage: (boardId: string, shapeId: string) =>
+    apiFetch<{ url: string; expires_in: number }>(`/boards/${boardId}/images/${shapeId}`),
+  moveShape: (kind: CanvasKind, id: string, shapeId: string, [x, y]: Point) =>
+    sendJson<{ version: number; shape: Shape }>("PATCH", `/${kind}/${id}/shapes/${shapeId}`, { x, y }),
+  removeShape: (kind: CanvasKind, id: string, shapeId: string) =>
+    apiFetch<void>(`/${kind}/${id}/shapes/${shapeId}`, { method: "DELETE" }),
+  renameCanvas: (kind: CanvasKind, id: string, name: string) => sendJson<CanvasSummary>("PATCH", `/${kind}/${id}`, { name }),
+  deleteCanvas: (kind: CanvasKind, id: string) => apiFetch<void>(`/${kind}/${id}`, { method: "DELETE" }),
 };
 
 export const queryKeys = {
-  health: ["health"] as const,
   players: ["players"] as const,
   opponents: ["opponents"] as const,
   storageUsage: ["storage-usage"] as const,
   me: ["me"] as const,
+  allMembers: ["members"] as const,
   members: (teamId: string) => ["members", teamId] as const,
   invites: (teamId: string) => ["invites", teamId] as const,
   search: (q: string) => ["search", q] as const,
@@ -512,7 +564,37 @@ export const queryKeys = {
   calendar: ["calendar"] as const,
   eventBrief: (id: string) => ["event-brief", id] as const,
   tasks: (filters: TaskFilters) => ["tasks", filters] as const,
+  vods: ["vods"] as const,
+  playback: (vodId: string) => ["playback", vodId] as const,
+  allDrawings: ["drawings"] as const,
+  drawings: (vodId: string) => ["drawings", vodId] as const,
+  boards: ["boards"] as const,
 };
+
+/**
+ * useQuery, but still loading while its part of the page hydrates. Parts inside Suspense hydrate
+ * late, when a query may already have its answer; showing it then would not match the server's HTML.
+ */
+function useQuery<TData, TKey extends QueryKey>(
+  options: UseQueryOptions<TData, Error, TData, TKey>,
+): UseQueryResult<TData, Error> {
+  const hydrated = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+  const result = useTanstackQuery(options);
+  if (hydrated) return result;
+  return {
+    data: undefined,
+    error: null,
+    status: "pending",
+    isPending: true,
+    isLoading: options.enabled !== false,
+    isSuccess: false,
+    isError: false,
+  } as UseQueryResult<TData, Error>;
+}
 
 export function usePlayers() {
   return useQuery({ queryKey: queryKeys.players, queryFn: api.players });
@@ -636,5 +718,77 @@ export function useAddEvent() {
   return useMutation({
     mutationFn: api.addEvent,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.calendar }),
+  });
+}
+
+// How often the lists of drawings and boards look for teammates' new ones. An open drawing is live.
+const CANVAS_LIST_MS = 15_000;
+const JOIN_MS = 5000;
+
+export function useVods() {
+  return useQuery({ queryKey: queryKeys.vods, queryFn: api.vods });
+}
+
+/** The video's link. It is only replaced when the player asks, so playing isn't interrupted. */
+export function usePlayback(vodId: string) {
+  return useQuery({
+    queryKey: queryKeys.playback(vodId),
+    queryFn: () => api.playback(vodId),
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnReconnect: false,
+    retry: (failures, error) => !(error instanceof ApiError && error.status === 404) && failures < 1,
+  });
+}
+
+/** A link to a pasted picture. It is only replaced when the picture asks, so it doesn't reload. */
+export function useBoardImage(boardId: string, shapeId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["board-image", boardId, shapeId],
+    queryFn: () => api.boardImage(boardId, shapeId),
+    enabled,
+    staleTime: 50 * 60_000,
+    gcTime: 50 * 60_000,
+  });
+}
+
+/**
+ * One VOD's drawings. While you draw on a second nobody has drawn on yet, it looks more often,
+ * so a teammate's drawing of that second is joined soon after they start it.
+ */
+export function useDrawings(vodId: string, drawingAt: number | null = null) {
+  return useQuery({
+    queryKey: queryKeys.drawings(vodId),
+    queryFn: () => api.drawings(vodId),
+    refetchInterval: (query) =>
+      drawingAt !== null && !query.state.data?.some((d) => d.seconds === drawingAt) ? JOIN_MS : CANVAS_LIST_MS,
+  });
+}
+
+export function useBoards() {
+  return useQuery({ queryKey: queryKeys.boards, queryFn: api.boards, refetchInterval: CANVAS_LIST_MS });
+}
+
+export function useCreateBoard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.createBoard(),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.boards }),
+  });
+}
+
+export function useRenameCanvas(kind: CanvasKind) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => api.renameCanvas(kind, id, name),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [kind] }),
+  });
+}
+
+export function useDeleteCanvas(kind: CanvasKind) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.deleteCanvas(kind, id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [kind] }),
   });
 }

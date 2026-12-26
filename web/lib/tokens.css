@@ -60,23 +60,3 @@
   /* Spacing grid */
   --space: 8px;
 }
-
-/* The one dark screen: VOD review. Apply with className="theme-vod". */
-.theme-vod {
-  --bg: #0e0f11;
-  --card: #17181b;
-  --text: #ededed;
-  --muted: #8b8d93; /* not in the brief; a mid grey that reads on #17181B */
-  --faint: var(--muted);
-  --border: #686b77;
-  --separator: #2a2c32;
-  --card-shadow: none;
-  --primary: #ededed;
-  --primary-text: #0e0f11;
-  --primary-hover: var(--purple-soft);
-  --ring: var(--purple-soft);
-  --invalid: var(--purple-soft);
-  --surface-subtle: #1e1f23;
-  --surface-hover: #25272b;
-  --surface-foreground: var(--text);
-}

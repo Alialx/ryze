@@ -1,7 +1,8 @@
-import type { LucideIcon } from "lucide-react";
+import { ChevronDown, type LucideIcon } from "lucide-react";
 
 import type { Player } from "@/lib/api";
-import { avatarStack, initials, type Pill as PillColors } from "@/lib/home";
+import { initials } from "@/lib/avatars";
+import { avatarStack, type Pill as PillColors } from "@/lib/home";
 import { cn } from "@/lib/utils";
 
 /** A section title on Home: same size everywhere, with room for a chip or action on the right. */
@@ -121,6 +122,22 @@ export function AvatarStack({ players, ringClass }: { players: Player[]; ringCla
 /** Native selects and inputs in forms on Home share the input's look. */
 export const FIELD_CLASS =
   "h-10 w-full min-w-0 rounded-[12px] border border-input bg-card px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card";
+
+/** A native select with the app's own arrow, since browsers draw theirs tight against the edge. */
+export function SelectField({ className, children, ...props }: React.ComponentProps<"select">) {
+  return (
+    <span className={cn("relative block w-full", className)}>
+      <select className={cn(FIELD_CLASS, "appearance-none pr-9 text-foreground")} {...props}>
+        {children}
+      </select>
+      <ChevronDown
+        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
+        strokeWidth={1.75}
+        aria-hidden
+      />
+    </span>
+  );
+}
 
 /** A labelled form field. */
 export function Field({ label, htmlFor, children, className }: { label: string; htmlFor: string; children: React.ReactNode; className?: string }) {

@@ -291,17 +291,33 @@ export interface ProgressEvent {
   error: string | null;
 }
 
-/**
- * Follows a source's progress until it reaches a final status, reconnecting when the
- * stream drops. Errors that shouldRetry rejects (such as a 404) end it.
- */
-export async function followProgress(options: {
+interface FollowOptions {
   open: (signal: AbortSignal) => Promise<Response>;
-  onEvent: (event: ProgressEvent) => void;
   signal: AbortSignal;
   shouldRetry?: (error: unknown) => boolean;
   retryDelayMs?: (failures: number) => number;
-}): Promise<void> {
+}
+
+/** Follows a source's progress until it reaches a final status. */
+export function followProgress({
+  onEvent,
+  ...options
+}: FollowOptions & { onEvent: (event: ProgressEvent) => void }): Promise<void> {
+  return followEvents({
+    ...options,
+    onEvent: (event) => {
+      const progress = event as ProgressEvent;
+      onEvent(progress);
+      return isFinalStage(stageFor(progress.status, progress.stage));
+    },
+  });
+}
+
+/**
+ * Follows a stream until onEvent returns true, reconnecting when the stream drops.
+ * Errors that shouldRetry rejects (such as a 404) end it.
+ */
+export async function followEvents(options: FollowOptions & { onEvent: (event: unknown) => boolean }): Promise<void> {
   const { open, onEvent, signal, shouldRetry = () => true } = options;
   const retryDelayMs = options.retryDelayMs ?? ((failures) => Math.min(10_000, 1000 * 2 ** (failures - 1)));
   let failures = 0;
@@ -311,9 +327,7 @@ export async function followProgress(options: {
       if (!response.body) throw new Error("The progress stream has no body");
       for await (const event of readEvents(response.body)) {
         failures = 0;
-        const progress = event as ProgressEvent;
-        onEvent(progress);
-        if (isFinalStage(stageFor(progress.status, progress.stage))) return;
+        if (onEvent(event)) return;
       }
     } catch (error) {
       if (signal.aborted) return;

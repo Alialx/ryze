@@ -2,14 +2,16 @@ import { AudioLines, BookA, CalendarDays, MessagesSquare } from "lucide-react";
 
 import { GroupedList, GroupedRow } from "@/components/GroupedList";
 import { Card, PageHeader } from "@/components/Placeholder";
+import { MembersSection } from "@/components/settings/MembersSection";
 import { StorageUsage } from "@/components/StorageUsage";
 
 // The controls behind these rows come in Step 10.
 export default function SettingsPage() {
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="Settings" description="Glossary, speech-to-text, integrations and storage" />
+      <PageHeader title="Settings" description="Members, glossary, speech-to-text, integrations and storage" />
       <div className="flex flex-col gap-8">
+        <MembersSection />
         <GroupedList title="Transcripts">
           <GroupedRow icon={BookA} label="Glossary" description="Esports terms and aliases that correct transcripts" detail="Coming soon" />
           <GroupedRow icon={AudioLines} label="Speech-to-text" description="Local Parakeet or Deepgram" detail="Coming soon" />

@@ -26,20 +26,20 @@ test("head coaches and coaches are staff; analysts and players aren't", () => {
 
 test("each role maps to what the app shows, matching can() in the API", () => {
   assert.deepEqual(roleAccess("head_coach"), {
-    role: "head_coach", staffView: true, manage: true, manageTeam: true, uploads: "coach",
+    role: "head_coach", staffView: true, manage: true, manageTeam: true, inviteMembers: true, uploads: "coach",
   });
   assert.deepEqual(roleAccess("coach"), {
-    role: "coach", staffView: true, manage: true, manageTeam: false, uploads: "coach",
+    role: "coach", staffView: true, manage: true, manageTeam: false, inviteMembers: true, uploads: "coach",
   });
   assert.deepEqual(roleAccess("analyst"), {
-    role: "analyst", staffView: true, manage: false, manageTeam: false, uploads: "player",
+    role: "analyst", staffView: true, manage: false, manageTeam: false, inviteMembers: false, uploads: "player",
   });
   assert.deepEqual(roleAccess("player"), {
-    role: "player", staffView: false, manage: false, manageTeam: false, uploads: "player",
+    role: "player", staffView: false, manage: false, manageTeam: false, inviteMembers: false, uploads: "player",
   });
   // Before /me loads, nothing is allowed.
   assert.deepEqual(roleAccess(undefined), {
-    role: null, staffView: false, manage: false, manageTeam: false, uploads: "player",
+    role: null, staffView: false, manage: false, manageTeam: false, inviteMembers: false, uploads: "player",
   });
 });
 

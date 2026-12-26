@@ -7,6 +7,7 @@ import { RequireSession } from "@/components/shell/RequireSession";
 import { TopBar } from "@/components/shell/TopBar";
 import { Tour } from "@/components/shell/Tour";
 import { UploadProvider } from "@/components/shell/UploadProvider";
+import { ViewAsBar } from "@/components/shell/ViewAsBar";
 import { Toaster } from "@/components/ui/sonner";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -18,6 +19,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <BubbleBar />
           {/* Room on the left for the bubble bar, or at the bottom on phones, so nothing sits under it */}
           <div className="mx-auto w-full max-w-[1440px] px-4 pb-28 sm:px-6 md:pr-8 md:pb-12 md:pl-[96px]">
+            <ViewAsBar />
             <TopBar />
             <main>{children}</main>
           </div>

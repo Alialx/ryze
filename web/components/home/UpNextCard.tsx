@@ -40,7 +40,7 @@ export function UpNextCard() {
       aria-labelledby="up-next-title"
       className="relative isolate overflow-hidden rounded-card bg-purple-strong p-6 text-white"
     >
-      <AsciiBrain variant="wave" className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-[62%]" />
+      <AsciiBrain variant="wave" className="pointer-events-none absolute inset-y-0 right-0 -z-10 hidden w-[40%] sm:block" />
 
       {event ? (
         <EventDetails event={event} onBrief={() => setBriefFor(event)} />

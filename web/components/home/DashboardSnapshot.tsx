@@ -11,12 +11,10 @@ import { changeBadge, formatNumber } from "@/lib/home";
 import { APP_ROOT } from "@/lib/nav";
 import { useMemberRole } from "@/lib/session";
 
-function StatTile({ label, stat, border, detail }: { label: string; stat: Stat; border: string; detail?: string }) {
+function StatTile({ label, stat, detail }: { label: string; stat: Stat; detail?: string }) {
   const badge = changeBadge(stat);
   return (
-    <div
-      className="flex flex-col gap-1 rounded-[20px] border-purple-soft bg-card p-4 shadow-card"
-    >
+    <div className="flex flex-col gap-1 rounded-[20px] bg-card p-4 shadow-card">
       <div className="flex items-start justify-between gap-2">
         <p className="font-heading text-4xl font-normal tabular-nums">{formatNumber(stat.value)}</p>
         <Pill
@@ -51,13 +49,9 @@ export function DashboardSnapshot() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <StatTile label="VOD hours processed" stat={snapshot.vod_hours} border="--purple" />
-          <StatTile label="Insights captured this week" stat={snapshot.insights_this_week} border="--blue" />
-          <StatTile
-            label="Patch changes"
-            stat={snapshot.patch_changes}
-            border="--purple-soft"
-          />
+          <StatTile label="VOD hours processed" stat={snapshot.vod_hours} />
+          <StatTile label="Insights captured this week" stat={snapshot.insights_this_week} />
+          <StatTile label="Patch changes" stat={snapshot.patch_changes} />
         </div>
       )}
     </section>

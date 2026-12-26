@@ -2,26 +2,27 @@
 
 import { Popover } from "@base-ui/react/popover";
 import {
-  Clapperboard,
   House,
   Library,
   Lightbulb,
   LogOut,
+  PenTool,
   Settings,
   Swords,
   Users,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Suspense, useState, useSyncExternalStore } from "react";
 
 import { RoleIcon } from "@/components/RoleIcon";
+import { SignOutDialog } from "@/components/shell/SignOutDialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useOpponents, usePlayers } from "@/lib/api";
-import { APP_ROOT, isActivePath, VOD_FOLDER } from "@/lib/nav";
-import { signOut, useMemberRole } from "@/lib/session";
+import { APP_ROOT, isActivePath } from "@/lib/nav";
+import { useMemberRole } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 // Below 768px the bar lies along the bottom, so tooltips and popovers open upwards.
@@ -41,7 +42,8 @@ function useIsWide() {
 
 function buttonClass(active: boolean) {
   return cn(
-    "flex size-10 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ease-glide",
+    // Slightly smaller on phones, so all the buttons fit across the screen
+    "flex size-9 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ease-glide md:size-10",
     "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none",
     active
       ? "bg-purple text-white"
@@ -173,7 +175,7 @@ function BarList({
 }
 
 function Bar({ pathname }: { pathname: string | null }) {
-  const router = useRouter();
+  const [signingOut, setSigningOut] = useState(false);
   const wide = useIsWide();
   const isCoach = useMemberRole().staffView;
   const players = usePlayers();
@@ -181,24 +183,18 @@ function Bar({ pathname }: { pathname: string | null }) {
 
   return (
     <nav
+      data-shell
       aria-label="Main"
       className={cn(
-        "fixed z-40 flex gap-1 rounded-full border border-separator bg-card p-2 shadow-card",
+        "fixed z-40 flex rounded-full border border-separator bg-card p-1.5 shadow-card md:gap-1 md:p-2",
         // Phones: a horizontal pill at the bottom. Wider: a vertical pill on the left.
         "bottom-4 left-1/2 -translate-x-1/2 flex-row",
         "md:top-1/2 md:bottom-auto md:left-4 md:translate-x-0 md:-translate-y-1/2 md:flex-col",
       )}
     >
-      <div className="flex gap-1 md:flex-col">
+      <div className="flex md:flex-col md:gap-1">
         <BarLink href={APP_ROOT} icon={House} label="Home" pathname={pathname} wide={wide} />
         <BarLink href={`${APP_ROOT}/library`} icon={Library} label="Library" pathname={pathname} wide={wide} />
-        <BarLink
-          href={`${APP_ROOT}/library/${VOD_FOLDER.slug}`}
-          icon={Clapperboard}
-          label="VODs"
-          pathname={pathname}
-          wide={wide}
-        />
         <BarList
           icon={Users}
           label="Players"
@@ -226,25 +222,24 @@ function Bar({ pathname }: { pathname: string | null }) {
           isError={opponents.isError}
           items={opponents.data?.map((o) => ({ id: o.id, label: o.name, href: `${APP_ROOT}/opponents/${o.id}` }))}
         />
+        <BarLink href={`${APP_ROOT}/whiteboard`} icon={PenTool} label="Whiteboard" pathname={pathname} wide={wide} />
         {/* Reviewing insights is for staff */}
         {isCoach && <BarLink href={`${APP_ROOT}/insights`} icon={Lightbulb} label="Insights" pathname={pathname} wide={wide} />}
       </div>
 
-      <div className="ml-3 flex gap-1 md:mt-6 md:ml-0 md:flex-col">
+      <div className="ml-1 flex md:mt-6 md:ml-0 md:flex-col md:gap-1">
         {isCoach && <BarLink href={`${APP_ROOT}/settings`} icon={Settings} label="Settings" pathname={pathname} wide={wide} />}
         <BarTooltip label="Sign out" wide={wide}>
           <button
             type="button"
             aria-label="Sign out"
             className={buttonClass(false)}
-            onClick={async () => {
-              await signOut();
-              router.replace("/");
-            }}
+            onClick={() => setSigningOut(true)}
           >
             <LogOut className="size-[18px]" strokeWidth={1.75} aria-hidden />
           </button>
         </BarTooltip>
+        <SignOutDialog open={signingOut} onOpenChange={setSigningOut} />
       </div>
     </nav>
   );
