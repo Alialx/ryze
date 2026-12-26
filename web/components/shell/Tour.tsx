@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { Lightbulb, ListChecks, MessageCircleQuestionMark, NotebookPen, Rss, Sparkles, Upload, type LucideIcon } from "lucide-react";
+import { Lightbulb, ListChecks, MessageCircleQuestionMark, NotebookPen, Rss, Upload, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,7 @@ const CARDS: Record<TourCards, { icon: LucideIcon; title: string; text: string }
       text: "VODs, debrief recordings, notebook photos and spreadsheets. Ryze turns each one into insights.",
     },
     {
-      icon: Sparkles,
+      icon: ListChecks,
       title: "Review what Ryze finds",
       text: "AI suggestions stay grey until you approve them. Mark sensitive notes as staff only.",
     },

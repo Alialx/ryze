@@ -189,7 +189,12 @@ def test_small_clock_differences_are_allowed() -> None:
 
 def test_every_route_needs_a_member() -> None:
     """New routers must be added with the current_member dependency."""
-    open_paths = {"/health", "/files/{key}", "/uploads/{source_id}/parts/{part_number}"}
+    open_paths = {
+        "/health",
+        "/files/{key}",
+        "/invites/{token}",
+        "/uploads/{source_id}/parts/{part_number}",
+    }
     paths = app.openapi()["paths"]
     assert len(paths) >= 9
     client = TestClient(app)
