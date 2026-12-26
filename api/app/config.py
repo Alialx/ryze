@@ -27,7 +27,6 @@ class Settings(BaseSettings):
     # With stubs, each pipeline stage waits about this long, so the demo shows progress. 0 = no wait.
     stub_stage_seconds: float = 1.5
 
-    openrouter_api_key: str = ""
     deepgram_api_key: str = ""
 
     # Where uploaded media goes: a local folder for dev, or a private Cloudflare R2 bucket
@@ -41,6 +40,12 @@ class Settings(BaseSettings):
     # Upload limits, checked by POST /uploads/init. Template media does not count.
     max_file_mb: int = 500
     team_storage_gb: float = 2
+
+    # Ask Ryze: questions answered from team records are unlimited. Questions that need the AI
+    # model are limited per member per UTC day (0 turns the model off), and a model answer is
+    # kept for the same member, question and evidence for ask_cache_minutes.
+    ask_ai_questions_per_day: int = Field(default=2, ge=0)
+    ask_cache_minutes: int = Field(default=30, ge=0)
 
     # GRID esports data. Off on the hosted demo, which has fictional teams only.
     grid_enabled: bool = False

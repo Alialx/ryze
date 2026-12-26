@@ -1,13 +1,13 @@
 "use client";
 
-import { ArrowRight, CalendarDays, CircleCheck, Sparkles } from "lucide-react";
+import { ArrowRight, CalendarDays, CircleCheck } from "lucide-react";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
 
 import { connectGoogleCalendar } from "@/components/home/UpNextCard";
 import { HomeCard, Pill, SectionHeading } from "@/components/home/parts";
-import { useAsk } from "@/components/shell/AskPanel";
-import { AskPill, SUGGESTIONS } from "@/components/shell/AskPill";
+import { useAsk, useAskSuggestions } from "@/components/shell/AskPanel";
+import { AskPill } from "@/components/shell/AskPill";
 import { Skeleton } from "@/components/ui/skeleton";
 import { localDate, useCalendar, useHomeStats } from "@/lib/api";
 import { EVENT_TYPES, groupByDay, shortDate, startTime } from "@/lib/home";
@@ -133,10 +133,11 @@ export function ScheduleCard() {
 /** Ask Ryze, kept at the bottom of the right column. Its results open upward. */
 export function AskRyzeCard() {
   const { ask } = useAsk();
+  const suggestions = useAskSuggestions();
   return (
     <section aria-label="Ask Ryze" className="flex flex-col gap-3 rounded-card bg-white p-4">
       <div className="flex flex-wrap gap-2">
-        {SUGGESTIONS.map((question) => (
+        {suggestions.map((question) => (
           <button
             key={question}
             type="button"
@@ -147,7 +148,7 @@ export function AskRyzeCard() {
           </button>
         ))}
       </div>
-      <AskPill placement="up" suggestions={false} className="[&>div:first-child]:border-purple-soft" />
+      <AskPill placement="up" suggestions={false} borderClass="border-purple-soft" />
     </section>
   );
 }

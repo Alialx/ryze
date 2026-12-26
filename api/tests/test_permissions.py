@@ -111,6 +111,25 @@ def test_insight_and_action_item_filters(db_session: Session, client: TestClient
     assert count(visible_action_items(select(m.ActionItem), coach)) > len(seen)
 
 
+def test_player_without_a_roster_entry_sees_no_unassigned_tasks(db_session: Session) -> None:
+    db_session.add(
+        m.ActionItem(
+            id=uuid.uuid4(),
+            team_id=DEV_TEAM_ID,
+            player_id=None,
+            text="Private unassigned task",
+            status="scheduled",
+            priority="medium",
+            kind="note",
+            source="coach",
+        )
+    )
+    db_session.flush()
+    unlinked_player = Member(uuid.uuid4(), DEV_TEAM_ID, "player", None, "Unlinked player", None)
+
+    assert db_session.scalars(visible_action_items(select(m.ActionItem), unlinked_player)).all() == []
+
+
 @pytest.mark.parametrize(
     ("role", "expected"),
     [

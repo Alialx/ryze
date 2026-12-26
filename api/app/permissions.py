@@ -4,7 +4,7 @@ import uuid
 from typing import Annotated, TypeVar
 
 from fastapi import Depends, HTTPException
-from sqlalchemy import Select
+from sqlalchemy import Select, false
 
 from app.auth import CurrentMember, Member
 from app.models import ActionItem, Insight
@@ -51,6 +51,8 @@ def visible_action_items(statement: S, member: Member) -> S:
     statement = statement.where(ActionItem.team_id == member.team_id)
     if can(member, "view_all_tasks"):
         return statement
+    if member.player_id is None:
+        return statement.where(false())
     return statement.where(ActionItem.player_id == member.player_id)
 
 

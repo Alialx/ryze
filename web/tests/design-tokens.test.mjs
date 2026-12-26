@@ -73,6 +73,7 @@ test("accessible foreground and focus pairings meet their contrast thresholds", 
   assert.ok(contrast(purple, page) >= 3, "the light-theme focus ring should be visible");
   assert.ok(contrast(soft, "#0e0f11") >= 3, "the dark-theme focus ring should be visible");
   assert.ok(contrast(colorValue("--border"), page) >= 3, "light control borders should be visible");
+  assert.ok(contrast(colorValue("--faint"), white) >= 4.5, "small labels should meet AA on white cards");
   assert.ok(contrast(purple, tint) >= 3, "selected navigation icons should be visible");
 
   const darkTheme = tokens.match(/\.theme-vod\s*\{([^}]*)\}/s)?.[1];

@@ -78,6 +78,7 @@ Ryze uses a light, calm dashboard style taken from the Huddly and Kintsugi refer
 | `--card` | `#FFFFFF` | Cards |
 | `--text` | `#111111` | Primary text |
 | `--muted` | `#66627C` | Secondary text and disabled labels; a purple-tinted grey |
+| `--faint` | `#75718B` | Small labels and notes in the Ask Ryze chat; on white only. On the dark VOD screen it is the same as `--muted` |
 | `--border` | `#918DAF` | Edges of inputs and outline buttons, where the edge shows the control; the dark VOD screen uses `#686B77` |
 | `--separator` | `#E6E4F3` | Card edges, bar edges and list dividers; never the only sign of a control. The dark VOD screen uses `#2A2C32` |
 | `--primary` | `#111111` | Main buttons and avatar; white text. On the dark VOD screen: `#EDEDED` with `#0E0F11` text |
@@ -138,9 +139,10 @@ Dark VOD screen: background `#0E0F11`, cards `#17181B`, text `#EDEDED`; preserve
 - Players and Opponents open a popover beside the bar listing them (with lane icons for players), with View all, which opens the matching Library folder. The player role does not see Settings or Insights
 - Below 768px the bubble bar is a floating horizontal pill at the bottom of the screen, centred, 16px up; its tooltips and popovers open upwards. Pages leave room at the bottom so nothing sits under it
 - Header, inside the page on the same background with no border: the horizontal logo (28px) linking to `/app`, the Ask Ryze pill in the centre (up to 560px), then notifications and the avatar menu (picture, display name, server-assigned role, team and sign out; no role switch). Below 768px the logo and icons share the first row and the pill takes a full-width row under them. On Home the header is only the logo and the actions: its Ask Ryze pill sits in the right column
-- Ask Ryze pill (`AskPill`) is the single entry point for asking and searching: sparkle, "Ask Ryze or search notes, files and players", a Ctrl K or ⌘K hint (which focuses it) and a mic button. Empty and focused, it suggests questions; while typing, its first row asks Ryze and a Results section lists matching players, opponents, files and insights. Answers open in `AskPanel`, a slide-over from the right
-- Ask Ryze pill details: the dropdown is a white card under the pill. Empty: "Try asking" with three suggested question chips. Typing: "Ask Ryze: <question>" first and selected, then Results (up to 5 each of players, opponents, files and insights, labelled by type); arrow keys move, Enter chooses, Escape clears then closes. The mic is disabled until voice input exists
-- AskPanel slides in from the right (full height, up to 448px wide): the question as the title, a loading skeleton, the answer in muted text, and Sources chips (VOD chips show the timestamp and open the VOD there)
+- Ask Ryze pill (`AskPill`) is the single entry point for asking and searching: "Ask Ryze or search notes, files and players", a mic button and an info button; Ctrl K or ⌘K focuses it, with no hint shown. The Open chat button is a separate round button to the right of the pill, on every page, and opens the chat without asking anything. The info button's tooltip reads "Status and privacy"; its popover (Model status) refreshes when opened or on demand. Every member sees "Question limit for demo" (AI questions left today) and a data privacy note; head coaches and coaches also see "Models", one small pill per model with its plain name (for example Gemma 4 31b, Nemotron 3.5 super vl), and "Requests made" with the team's OpenRouter key today. It shows no spending details. Empty and focused, the pill suggests questions; while typing, its first row asks Ryze and a Results section lists matching players, opponents, files and insights. Answers open in `AskPanel`, a slide-over from the right
+- Ask Ryze pill details: the dropdown is a white card under the pill. Empty: "Try asking" with three suggested question chips built from the team's data (the next opponent, a player's action items or, for players, their own, and the last debrief), with fixed examples while data loads. Typing: "Ask Ryze: <question>" first and selected, with a hint under it saying how it will be answered ("Instant answer from your tasks", "AI answer from your latest debrief · uses 1 AI question", or a nudge to add a player, opponent, file or topic); while an answer is in progress it reads "Ryze is still answering" and opens that answer. Then Results (up to 5 each of players, opponents, files and insights, labelled by type); arrow keys move, Enter chooses, Escape clears then closes. The mic is disabled until voice input exists
+- AskPanel is a chat that slides in from the right over a dimmed page: about 40% of the screen (420–760px), full width on phones, with straight corners. Header: Ask Ryze and close. Type: questions, answers and other reading text are 14px Inter with one line height; labels ("Try asking", "Matching in your team"), the note, the sources link and suggestion chips are 12px, with labels and the note in `--faint`; the title (16px) and the empty chat's heading (20px) are Satoshi. When focused, the chat box has a `--purple-soft` outline with a `--purple-tint` glow: the one exception to 3:1 focus outlines, as the cursor also shows it is active. Each question is a right-aligned bubble with Ryze's answer below it: while loading, a skeleton with progress text ("Finding team records", then "Writing the answer" for AI questions, and a note that free models can be slow after 15 seconds); then the answer, with a small number at the top right of each sentence's end for each source or action item it cites (hover shows the label, click opens it; a source cited twice keeps its number; an "{n} sources" link at the end of the response opens the numbered list; VOD citations show the timestamp and open the VOD there). AI answers are one short muted paragraph of 1 to 5 sentences in plain, friendly English, with no lead line or headings, the direct answer first, and at most 2 citations beside each point; they state facts from the records, with at most one closing suggestion, worded as one, when the question asks for advice, an explanation or a comparison. Record answers are plain text under a short lead line. Under every response is a small muted note, "Ryze can make mistakes. Check important info", beside a copy button that copies the answer's text without its sources. Where an answer came from is not shown, and the AI questions left today are in the pill's info popover. Errors offer Try again. When there isn't enough detail, the answer suggests questions and lists up to four matching players, opponents, files or insights. The chat box sits at the bottom: it grows with the text, Enter sends, Shift Enter adds a line, its placeholder is "Ask Ryze" and there is no text under it. An empty chat shows "Try asking" with the team-based suggestions. One question is answered at a time. Each member has one continuous chat: opening it shows their latest saved turns. There is no New chat button or list of past chats in the demo
+- A slim "Ask Ryze" tab on the right edge of every app page (tablet and up) opens the chat; the pill and the Home Ask Ryze card ask into the same chat
 - Content sits beside the bubble bar (96px left padding from 768px up), up to 1440px wide and centred. Each page starts with its own heading block; Home greets by time of day ("Good morning", "Good afternoon" or "Good evening", then "Coach" or the player's name), with a `--purple` subtitle of real counts: "{n} due today · {n} open action items · {n} to review", leaving out any part that is 0
 - Home layout: two columns from 1024px up, the main column about 2/3 and the right column about 1/3, with 24px gaps everywhere; below 1024px the right column stacks under the main one. The main column's top lines up with the right column's Highlights heading. Cards are compact, with no large empty boxes
 - Home main column, top to bottom: greeting; Up next card; Get started (4 equal action cards); Dashboard snapshot (3 stat tiles) for coaches or For you for players; the tasks table
@@ -177,19 +179,19 @@ Dark VOD screen: background `#0E0F11`, cards `#17181B`, text `#EDEDED`; preserve
 
 ### Interaction rules
 
-- AI-written text is muted (`--muted`) with a sparkle icon until a coach approves it; approved text turns black
-- Every AI answer shows citation chips; a VOD citation opens the VOD and seeks to the timestamp
+- AI-written text is muted (`--muted`) until a coach approves it; approved text turns black
+- Every AI answer shows numbered citations and a sources list; file citations open the Library entry point or seek a VOD to the cited timestamp, and unlinked action-item citations open the task row
 - Dragging a file anywhere shows a full-page drop overlay
 - Processing tray shows each file's stage: Uploading, Transcribing, Reading, Tagging, Ready, Stored (kept without processing), or Failed
 - Copy: sentence case, short labels, no exclamation marks
 
 ## Tech stack and repo structure
 
-A Next.js frontend talks to a Python FastAPI backend that runs the processing pipeline; Postgres with pgvector stores all the data and Cloudflare R2 stores the uploaded media. Every AI service sits behind an interface with a stub version, so the whole app runs with fake data before any real model is connected.
+A Next.js frontend talks to a Python FastAPI backend that runs the processing pipeline; Postgres with pgvector stores all the data and Cloudflare R2 stores the uploaded media. AI services have stubs for local demos; Ask Ryze can use OpenRouter from the server, while the other real pipeline integrations remain separate work.
 
 | Layer | Choice |
 | --- | --- |
-| IDE and agents | IntelliJ IDEA Ultimate with the Air plugin; Claude Code and Junie run inside Air (see Setup) |
+| IDE and agents | IntelliJ IDEA Ultimate with the Air plugin; Claude Code and Junie run inside Air |
 | Frontend | Next.js (App Router) + TypeScript + Tailwind CSS + shadcn/ui + Lucide icons |
 | Data fetching | TanStack Query; Server-Sent Events for processing progress |
 | Sign-in | Supabase Auth (anonymous sign-ins); access codes are redeemed by a Postgres function; FastAPI verifies the Supabase token |
@@ -197,7 +199,8 @@ A Next.js frontend talks to a Python FastAPI backend that runs the processing pi
 | Database | Supabase (hosted Postgres 16 + pgvector), session pooler connection; browsed in IntelliJ's Database tool |
 | Media | ffmpeg (audio extraction, 720p review copies, thumbnail sprites, splitting) |
 | Speech-to-text | `Transcriber` interface: stub, then sherpa-onnx with Parakeet (local, free); Deepgram as optional cloud option |
-| LLM (tagging, Ask Ryze) | `LLM` interface: stub, then free OpenRouter models |
+| LLM (pipeline tagging) | `LLM` interface: stub, then OpenRouter model for splitting and tagging |
+| Ask Ryze | Next.js server-side `AskAI` interface, local stub by default. Each question is first read locally, with no model (`lib/ask-question.ts`): greetings get example questions; task questions and lookups are answered straight from the matching records; only questions that ask Ryze to summarise, explain, compare or advise go to the model. FastAPI retrieves permission-visible records in one call: it recognises player and opponent names and role words, resolves "last debrief" and similar to the newest matching file, ranks by keyword matches and returns at most 10 records, with the member's AI quota and any cached answer. AI questions are limited per member per UTC day (`ASK_AI_QUESTIONS_PER_DAY`, default 2), reserved before the call and given back when the provider fails; record answers are unlimited. Model answers are cached per member, question and evidence for `ASK_CACHE_MINUTES`. Questions are asked in a chat saved per member. Task questions stand alone; a lookup or AI question that names no player, opponent or file carries on with the chat's last ones (ids re-checked against what the member may see), and AI questions also give the model the chat's last 3 turns, cut short, as context only; a cached answer must match those turns too. In a chat, a bare "why?" or "how do we fix it?" counts as an AI question. OpenRouter gets one grounded request with the main model and fallbacks, sent in groups of three (OpenRouter's limit) |
 | Embeddings | `Embedder` interface: stub, then fastembed (local, 384 dimensions) |
 | Images and notebook photos | `OCR` interface: stub, then a vision model through OpenRouter, Tesseract offline |
 | File parsing | pypdf (PDF), pandas + openpyxl (CSV/XLSX), Markdown as text (Notion export) |
@@ -206,67 +209,119 @@ A Next.js frontend talks to a Python FastAPI backend that runs the processing pi
 
 ### Repo structure
 
+Current layout. Pages marked (placeholder) show labelled boxes until their step is built.
+
 ```
 ryze/
   CLAUDE.md                 shared rules for Claude Code
+  README.md                 setup for Mac and Windows
+  .env.example              API settings (copy to .env)
   .junie/
     guidelines.md           same rules for Junie
+    plans/                  Junie's saved plans
   docs/
     BRIEF.md                this brief, exported as Markdown
-  .env.example
-  api/                      FastAPI backend
+  api/                      FastAPI backend, managed with uv
     pyproject.toml
+    alembic.ini
+    alembic/versions/       0001_initial … 0015_ask_turns
     app/
       main.py
-      config.py
+      config.py             pydantic-settings, USE_STUBS
       db.py
-      auth.py               checks the token, team and role on every request
+      auth.py               checks the Supabase token, team and role on every request
+      permissions.py        what each role may see and do
       models.py
-      media_types.py        accepted file extensions and their source kind
       schemas.py
-      routers/              uploads, sources, insights, ask, vods, storage, stats, calendar, share
+      media_types.py        accepted file extensions and their source kind
+      patch.py              seeded patch changes for the Home snapshot (TODO: real calculation)
+      routers/
+        storage.py          /storage/usage and signed local file URLs
+        uploads.py          /uploads/init, complete, abort, parts
+        sources.py          /sources, progress stream, process
+        search.py           /search for the Ask Ryze pill
+        ask.py              /ask/retrieve, /ask/quota, /ask/cache and /ask/chat
+        home.py             /stats/home
+        events.py           /calendar/upcoming, /events, meeting brief
+        tasks.py            /tasks
+        players.py          /players
+        opponents.py        /opponents
+        vods.py             /vods/{id}/playback
+        me.py               /me, profile, tour
+        teams.py            /teams, finish, members, invites
+        invites.py          public /invites/{token} preview and redeem
       pipeline/
-        runner.py           runs stages, emits progress events
-        stages.py           detect, extract, transcribe, correct, split, tag, embed
-        glossary.py         esports term correction
+        runner.py           runs stages in the background, saves status and stage
+        stages.py           detect, prepare media, extract, transcribe, correct, split, tag, embed, save
+        progress.py         events for the progress streams
       services/
         storage.py          Storage interface + LocalStorage, R2Storage
         transcriber.py      Transcriber interface + StubTranscriber
         llm.py              LLM interface + StubLLM
         embedder.py         Embedder interface + StubEmbedder
         ocr.py              OCR interface + StubOCR
-    alembic/
+        ask_retrieval.py    permission-filtered retrieval: names, latest file, ranking and citation evidence
+        ask_usage.py        AI questions per member per day, and cached model answers
+        ask_chat.py         saved Ask Ryze chats: turns, follow-up scope and recent turns for the model
+        images.py           avatar uploads
+        invites.py          invite tokens
+    scripts/
+      build_template.py     builds the "Ryze Demo" template team
+    template/
+      data/                 template team JSON (team, players, opponents, events, sources, insights, tasks, markers, drawings)
+      media/                template media, uploaded once and never committed (see its README)
     seed/
-      seed.py
+      seed.py               dev seed team
       data/                 sample team, notes, events JSON
-    tests/
+    tests/                  pytest, one file per area
   web/                      Next.js frontend
+    .env.example            web settings (copy to .env.local), including the server-only OpenRouter key
+    AGENTS.md               Next.js agent notes, written by next dev
     app/
       page.tsx              Landing page
-      access/               Access code screen
+      access/               Access code screen and onboarding
+      join/[token]/         Join team from an invite link
+      api/ask/route.ts      Ask Ryze: GET status, POST answer (server-side, holds the OpenRouter key)
       app/                  the signed-in app, served under /app
+        layout.tsx          shell: bubble bar, header, drop overlay, processing tray
         page.tsx            Home
-        library/
-        vods/[id]/
-        players/[id]/
-        opponents/[id]/
-        insights/
-        settings/
+        library/            Library and [folder] (placeholder)
+        vods/[id]/          VOD review (placeholder)
+        players/[id]/       Player (placeholder)
+        opponents/[id]/     Opponent (placeholder)
+        insights/           Insights (placeholder)
+        settings/           Settings with the Members section
+      fonts/                Satoshi (local), Mona Sans fallback
       layout.tsx
+      providers.tsx         TanStack Query
+      globals.css
     components/
-      landing/              Hero, AsciiBrain, HowItWorks, DemoSection, RolesSection
-      access/               AccessForm
-      shell/                RequireSession, BubbleBar, TopBar, AskPill, AskPanel, AvatarMenu, Tour, DropOverlay, ProcessingTray
-      cards/                InsightCard, StatTile, UpNextCard, FolderCard
-      vod/                  VodPlayer, PhaseTabs, Timeline, EventsRail, NotesPanel
-      ui/                   shadcn components
+      landing/              Hero, AsciiBrain, HowItWorks, DemoSection, DemoVideo, RolesSection, LandingNav, LandingFooter, LogoReveal, Reveal
+      access/               AccessForm, CodeInput
+      onboarding/           CreateTeamForm, ProfileForm, AvatarPicker, InviteLinks, JoinFlow, RosterPicker, TeamAvatar, AvatarStack
+      home/                 HomeGreeting, UpNextCard, GetStarted, DashboardSnapshot, TasksTable, TaskDialog, AddEventDialog, MeetingBriefPanel, RightColumn
+      shell/                RequireSession, BubbleBar, TopBar, AskPill (model/quota popover), AskPanel, AvatarMenu, Tour, DropOverlay, ProcessChoiceDialog, ProcessingTray, UploadProvider
+      settings/             MembersSection
+      avatars/              AvatarArt
+      ui/                   shadcn components and the segmented control
+      RoleIcon, Placeholder, GroupedList, EntityTitle, StorageUsage
     lib/
-      api.ts                typed API client
+      api.ts                typed API client and query keys
+      ask-ai.ts             AskAI interface, StubAskAI and OpenRouterAskAI, and the Ask flow (server only)
+      ask-question.ts       reads a question with no model: help, tasks, lookup or AI, and its search filters
       supabase.ts           Supabase client, for sign-in and access codes only
       session.ts            access token, member role from `/me`, redeeming a code
+      uploads.ts            quick hash and multipart upload flow
+      roles.ts, nav.ts, home.ts, access-code.ts, avatars.ts
       tokens.css            design tokens
-    public/fonts/           Satoshi files
+    public/
+      brand/                logo, favicon, lane-positions/
+      avatars/              supplied avatar illustrations
+      fonts/                Satoshi files (not yet added; headings fall back to Mona Sans)
+    tests/                  node --test: design tokens, Ask, uploads, roles, home, landing
 ```
+
+Still to come from the steps below: `routers/insights.py` and `routers/share.py`, `cards/` (InsightCard, StatTile, FolderCard) and `vod/` (VodPlayer, PhaseTabs, Timeline, EventsRail, NotesPanel) components.
 
 ## Data model
 
@@ -278,7 +333,7 @@ Everything the team drops in is a `source`; the pipeline turns each source into 
 | `players` | team\_id, ign, role (top, jungle, mid, bot, support) | Placeholder names like "Player Top" |
 | `opponents` | team\_id, name, region | Fictional names like "Team Alpha" |
 | `events` | team\_id, type (scrim, match, review, one\_on\_one, weekly\_sync), title, opponent\_id, starts\_at, ends\_at, meeting\_url, participant\_player\_ids, gcal\_event\_id | Calendar entries; uploads link to one. Without a title, the type and opponent make one ("Scrim vs Team Alpha") |
-| `sources` | team\_id, kind (vod, audio, pdf, image, note, sheet), filename, storage\_backend (local, r2), object\_key, review\_key, thumbs\_key, mime, size\_bytes, duration\_seconds, quick\_hash (unique per team), upload\_id, status (uploading, queued, processing, ready, stored, failed), stage, error, event\_id, uploaded\_by, uploaded\_by\_user\_id, player\_id | One row per dropped file; stable uploader ID controls analyst access; player\_id is the player it is about; quick\_hash finds files already uploaded |
+| `sources` | team\_id, kind (vod, audio, pdf, image, note, sheet), filename, title, description, tags, storage\_backend (local, r2), object\_key, review\_key, thumbs\_key, mime, size\_bytes, duration\_seconds, quick\_hash (unique per team), upload\_id, status (uploading, queued, processing, ready, stored, failed), stage, error, event\_id, uploaded\_by, uploaded\_by\_user\_id, player\_id | One row per dropped file; stable uploader ID controls analyst access; player\_id is the player it is about; quick\_hash finds files already uploaded |
 | `transcripts` | team\_id, source\_id, text, segments (JSON: start, end, text) | Audio and VOD only |
 | `insights` | team\_id, source\_id, text, summary, player\_ids, opponent\_id, phase (draft, early, mid, late), topic, vod\_seconds, author (ai, human), status (suggested, approved), visibility (team, staff\_only), embedding vector(384) | The card people see |
 | `action_items` | team\_id, insight\_id (empty for tasks added by hand), player\_id, text, due\_date, source (coach, ai), status (suggested, scheduled, in\_progress, completed, dismissed), priority (high, medium, low), kind (message, call, meeting, review, note), event\_id, opponent\_id, source\_id, created\_by | The Home tasks table: action items from debriefs, tasks coaches add, and AI-suggested to-dos (status suggested until a coach approves or dismisses them). Overdue is not stored: due before today and not completed |
@@ -288,6 +343,9 @@ Everything the team drops in is a `source`; the pipeline turns each source into 
 | `access_codes` | code\_hash, label, uses, nullable max\_uses, expires\_at, revoked | Only a bcrypt hash is stored; one code can create separate teams for multiple accounts; null max\_uses means unlimited |
 | `access_code_claims` | code\_id, unique user\_id, claimed\_at, unique nullable team\_id, redeemed\_at | One claim and at most one team per user; a completed setup counts as a use |
 | `redeem_attempts` | user\_id, success | Limits wrong codes to 5 per user in 10 minutes |
+| `ask_usage` | team\_id, user\_id, status (pending, used) | One row per Ask Ryze question that needed the AI model. Pending while the model answers, used once it did; a provider failure deletes the pending row. Counted per member per UTC day |
+| `ask_turns` | team\_id, user\_id, chat\_id, question, kind (help, tasks, lookup, ai), answer (JSON), scope (player, opponent and file ids) | One answered Ask Ryze question in a member's chat, private to that member. Failed questions are not saved. Each member keeps their latest 200 turns |
+| `ask_cache` | team\_id, user\_id, cache\_key (unique per user), answer (JSON), expires\_at | A model answer reused for the same member, question and evidence. Keys are per member, so a cached answer never reaches anyone else |
 | `team_members` | user\_id (unique), team\_id, role (head\_coach, coach, analyst, player), display\_name, avatar\_url, player\_id, tour\_done | One team and one server-assigned role per user |
 | `team_invites` | team\_id, role, token\_hash, token\_ciphertext, expires\_at, revoked\_at, created\_by | One active link per invited role; expires after 14 days |
 
@@ -325,7 +383,7 @@ Each page starts with placeholder content from seed data; a placeholder is any b
 
 ### Shared components
 
-- `BubbleBar` (floating navigation), `TopBar` (the header inside the page), `AskPill` (ask or search, chips, results, mic), `AskPanel` (slide-over with the answer and citation chips), `AvatarMenu`, `Tour`
+- `BubbleBar` (floating navigation), `TopBar` (the header inside the page), `AskPill` (ask or search, chips, results, mic), `AskPanel` (slide-over with the answer, numbered citations and sources list), `AvatarMenu`, `Tour`
 - `DropOverlay` (full-page drag target), `ProcessingTray` (per-file stage list)
 - `InsightCard` (text, tags, source, timestamp, AI or approved state, approve and edit buttons)
 - `StatTile`, `UpNextCard`, `ScheduleList`, `ActionItemList`, `FolderCard`, `InfoPanel`
@@ -338,7 +396,7 @@ Every protected endpoint needs a Supabase access token (`Authorization: Bearer`)
 | Method and path | Purpose | Stub behaviour |
 | --- | --- | --- |
 | `GET /health` | Health check | Returns ok |
-| `POST /uploads/init` | `{filename, size_bytes, mime, quick_hash}`: creates a source and returns upload\_id, part size (16 MB) and a PUT URL per part; returns the existing source if quick\_hash matches | Same flow; with local storage, part URLs point at the API |
+| `POST /uploads/init` | `{filename, title?, description?, tags?, size_bytes, mime, quick_hash, player_id?}`: creates a source and returns upload\_id, part size (16 MB) and a PUT URL per part; returns the existing source if quick\_hash matches | Same flow; with local storage, part URLs point at the API |
 | `POST /uploads/complete` | `{source_id, parts: [{part_number, etag}], process}`: joins parts. With `process` true (the default) it queues processing; only head coaches and coaches may send false to store without processing | Runs stub pipeline |
 | `POST /uploads/abort` | `{source_id}`: cancels the upload and marks the source failed | Same |
 | `PUT /uploads/{id}/parts/{n}` | Receives one part; local storage only | Writes to STORAGE\_DIR |
@@ -362,8 +420,17 @@ Every protected endpoint needs a Supabase access token (`Authorization: Bearer`)
 | `POST /sources/{id}/process` | Coach only: process a stored file, or try a failed one again | Runs stub pipeline |
 | `GET /insights` | List insights; filter by player, opponent, topic, status | From database |
 | `PATCH /insights/{id}` | Edit text or tags, approve | Updates row |
+| `GET /players`, `GET /opponents` | The team's roster and opponents for the bubble bar popovers | From database |
+| `POST /ask/retrieve` | Called only by the Next.js Ask route: `{filters, cache_scope?, chat_id?, history?}` in. With chat_id, a question naming no player, opponent or file carries on with the chat's; with history, the chat's last 3 turns come back for the model. Recognises player and opponent names in the question, resolves the latest file of a kind, ranks by keyword matches and returns at most 10 permission-visible records with server-owned citation IDs, whether the match is strong, what it resolved, the member's AI quota, and any cached answer with its cache key | From database |
+| `GET /ask/quota` | The member's AI questions today: used, limit, remaining and the UTC reset time | From database |
+| `POST /ask/quota/claim` | Reserves one AI question before the model call; `claim_id` is null when none are left | From database |
+| `POST /ask/quota/{claim_id}/confirm`, `.../release` | Counts the reserved question once the model answered, or gives it back when the provider failed | From database |
+| `GET /ask/chat` | The member's latest chat, up to 50 turns, oldest first; only their own | From database |
+| `POST /ask/chat/turns` | Called by the Next.js Ask route: saves an answered question with its chat id, kind, answer and scope; trims the member's turns to the latest 200 | From database |
+| `PUT /ask/cache/{cache_key}` | Keeps a model answer for this member for `ASK_CACHE_MINUTES` | From database |
 | `GET /search?q=` | Keyword search for the Ask Ryze pill: players, opponents, files and insights the caller may see, up to 5 each | From database |
-| `POST /ask` | Question plus scope (all, player, opponent, date range); returns answer and citations | Returns a fixed answer citing 2 insights the caller may see (built early, with the layout revamp) |
+| `GET /api/ask` (Next.js) | Checks the member through FastAPI. Returns the member's AI questions today; for head coaches and coaches also the models in order and the requests made today with the OpenRouter key. Never returns the key or spending details | Reports the local stub, with no AI limit |
+| `POST /api/ask` (Next.js) | Takes `{question, chat_id?}`. Reads the question locally, then: help with examples, or one `/ask/retrieve` call (which also checks the session). Tasks and lookups are answered from the records. AI questions use a cached answer if there is one, otherwise reserve an AI question and make one OpenRouter request (one more if the reply is unusable), validating the answer and its citations. AI follow-ups may include up to three recent questions and shortened answers from the member's chat as context. Saves the answered turn to the chat. Returns `answered_by` (model, records, cache or help), the model, any notice (AI limit reached, weak match), the AI quota and the chat id | `StubAskAI` answers AI questions from the retrieved evidence without using the AI limit |
 | `GET /vods/{id}/playback` | Presigned URL (1 hour) for the review copy, or the original without one | URL of the local file |
 | `GET /vods/{id}/markers` | Event and note markers for the timeline | Seeded markers |
 | `POST /vods/{id}/notes` | Add a note at a timestamp | Creates human insight and marker |
@@ -376,7 +443,7 @@ Every protected endpoint needs a Supabase access token (`Authorization: Bearer`)
 | `PATCH /tasks/{id}` | Edit text, player, due date, priority, type or status. Approve sets scheduled; Dismiss sets dismissed. Players may only move their own tasks between scheduled, in progress and completed | Updates row |
 | `POST /share/discord` | Post an insight card to a Discord webhook | Logs the payload |
 
-Citation shape returned by `/ask`: `{ insight_id, source_id, source_kind, label, vod_seconds }`.
+Citation shape returned by `POST /api/ask`: `{ kind, insight_id?, action_item_id?, source_id?, source_kind?, label, vod_seconds? }`; citation IDs from the model are validated against retrieved records. An optional scope selects one virtual Library folder or one accessible file. No folder table is added.
 
 ### Shared rules (CLAUDE.md and .junie/guidelines.md)
 
@@ -386,7 +453,7 @@ Both files hold the same text, so the two agents follow the same rules.
 # Ryze rules
 - docs/BRIEF.md is the source of truth for scope, design, stack, data model, pages and API. Read it before every step.
 - Work only on the step you are given. Plan first, list files to create or change, wait for approval.
-- Every AI service (Transcriber, LLM, Embedder, OCR) has an interface and a Stub, selected by USE_STUBS (default true).
+- Every AI service (Transcriber, LLM, Embedder, OCR in the API; AskAI in the Next.js server) has an interface and a Stub, selected by USE_STUBS (default true).
 - Keep the app runnable after every step.
 - Follow the design system exactly: fonts, colour tokens, radii, sentence-case copy.
 - League of Legends game icons (such as lane position and champion icons) are fine. No Riot Games branding: no Riot logo, fist mark or wordmark. Fictional team and player names only.
@@ -413,7 +480,7 @@ One of the two formats is required; this list prepares both.
 
 ## Step-by-step prompts
 
-Eleven steps take Ryze from an empty folder to a demo-ready skeleton; steps 1 to 8 use stubs only, step 9 swaps in real AI. Each heading names the agent for that step. For Claude Code steps, paste the prompt as written; for Junie steps, paste the Junie starting prompt from Setup with the step number. Check the step's list before committing.
+Eleven steps take Ryze from an empty folder to a demo-ready skeleton; steps 1 to 8 use stubs only, step 9 swaps in real AI. Each heading names the agent for that step. For Claude Code steps, paste the prompt as written; for Junie steps, paste the starting prompt for Junie (above) with the step number. Check the step's list before committing.
 
 ### Step 1: Repo and infrastructure 
 
@@ -491,18 +558,18 @@ Checks:
 - [ ] The API ignores a forged `X-Ryze-Role` header and uses the role from `team_members`
 - [ ] `uv run pytest` passes, including the access code and team scoping tests
 
-### Step 5: Home dashboard 
+### Step 5: Home dashboard (done)
 
 ```
 Step 5. Implement GET /stats/home, GET /calendar/upcoming, POST /events, GET /events/{id}/brief, GET /tasks, POST /tasks and PATCH /tasks/{id} from seed data, with events gaining title, meeting_url and participant_player_ids, and action_items working as tasks (source, status, priority, kind and what they relate to). Build the two-column Home page from the brief: greeting with a summary of real counts; the Up next hero card on solid --purple-strong with a slow ASCII wave (the AsciiBrain renderer in compact mode, still with reduced motion), participants as an avatar stack, Meeting brief, and Join now or Record now (an in-room recording that goes into the drop zone pipeline); Get started action cards; Dashboard snapshot tiles with change badges (For you for players); the tasks table with Show filters, views (All tasks, My tasks, AI suggested, Overdue), search, status and priority pills, a checkbox per row, Approve and Dismiss on AI suggestions, 5 rows and View all tasks. Right column: Highlights from the latest debrief, this week's schedule with a bar per event type, and the sticky Ask Ryze card. Seed a Weekly sync and AI-suggested to-dos in the template team. Loading skeletons, and one-line empty states with one action.
 ```
 
-- [ ] Home shows seeded data and matches the two-column layout at 1440px, 1280px and below 1024px
-- [ ] Approving an AI suggestion, ticking a task and dismissing one persist after reload
-- [ ] No gradients outside supplied avatar art; every colour pairing passes `npm test`
-- [ ] Ticking an action item persists after reload
+- [x] Home shows seeded data and matches the two-column layout at 1440px, 1280px and below 1024px
+- [x] Approving an AI suggestion, ticking a task and dismissing one persist after reload
+- [x] No gradients outside supplied avatar art; every colour pairing passes `npm test`
+- [x] Ticking an action item persists after reload
 
-### Step 6: Drop zone and processing tray 
+### Step 6: Drop zone and processing tray (done; mixed-file processing deferred)
 
 ```
 Step 6. Build DropOverlay: dragging files anywhere in the app shows a full-page overlay; dropping uploads them with the flow below. Also open a file picker from the Drop files button. Build ProcessingTray (bottom left or as a panel): one row per file with name, kind icon, and the current stage from the SSE progress stream (Uploading, Transcribing, Reading, Tagging, Ready, Failed), with the upload percentage while uploading. When a file is ready, show a toast with a link to its new insights and refresh the relevant queries. Head coaches and coaches choose per drop whether files are processed (transcribed, read and tagged) or stored only; analysts' and players' files are always processed. Follow progress with GET /sources/{id}/progress read through fetch. Map stages to labels: queued (uploaded, waiting for the pipeline) is Queued; prepare_media and transcribe are Transcribing; detect_kind and extract are Reading; correct_with_glossary, split_into_insights, tag, embed and save are Tagging.
@@ -514,10 +581,11 @@ Upload flow (lib/uploads.ts), the same for local storage and R2:
 - POST /uploads/complete with the part numbers and ETags. If a part fails every retry or the user cancels, POST /uploads/abort.
 ```
 
-- [ ] Dropping 3 different file types shows 3 rows moving through stages to Ready
-- [ ] The tray shows upload percentage, and dropping the same file again reuses the existing source
-- [ ] New insights appear in the app without a manual refresh
-- [ ] A head coach or coach can drop a file as Store only; analysts and players are never offered that choice
+- [x] The tray shows upload percentage, and dropping the same file again reuses the existing source
+- [x] New insights appear in the app without a manual refresh
+- [x] A head coach or coach can drop a file as Store only; analysts and players are never offered that choice
+
+Deferred follow-up: implement and verify simultaneous processing of three different file types through to Ready; this is intentionally scheduled after Ask Ryze.
 
 ### Step 7: VOD review screen 
 
@@ -532,22 +600,22 @@ Step 7. Build /app/vods/[id] as the dark screen from the brief. VodPlayer uses a
 ### Step 8: Library, insights, players, opponents and Ask Ryze 
 
 ```
-Step 8. Build Library with FolderCards and an InfoPanel, and folder pages with a filterable source list. Build InsightCard with the AI state (grey text, sparkle icon, Approve and Edit buttons) and approved state; wire PATCH /insights/{id}. Build /app/insights with the review queue of suggested cards. Build player and opponent pages from GET /insights filters, with a prep view. POST /ask (stub), AskPill and AskPanel already exist from the layout revamp: point the non-VOD citation chips and search results at the source pages built here.
+Step 8. Build Library with FolderCards and an InfoPanel, and folder pages with a filterable source list. Build InsightCard with the AI state (grey text, Approve and Edit buttons) and approved state; wire PATCH /insights/{id}. Build /app/insights with the review queue of suggested cards. Build player and opponent pages from GET /insights filters, with a prep view. AskPill and AskPanel use the same-origin Next.js POST /api/ask route; the Next.js server derives bounded filters locally, and the FastAPI POST /ask/retrieve endpoint returns only the signed-in member's authorized evidence. OpenRouter makes one grounded answer request after retrieval. Point the non-VOD citations and search results at the source pages built here.
 ```
 
 - [ ] Approving a card changes its style and removes it from the queue
-- [ ] Asking any question shows an answer with working citation chips
+- [ ] Asking any question shows an answer with working citations
 - [ ] This completes the demo loop with stubs: drop, cards, ask, jump to timestamp
 
 ### Step 9: Real AI services 
 
 ```
-Step 9. Add real implementations behind the existing interfaces, selected when USE_STUBS=false: SherpaTranscriber using sherpa-onnx with an English Parakeet model (download script for Mac and Windows into api/models/, chunk long audio with ffmpeg); OpenRouterLLM using a free model from env OPENROUTER_MODEL with JSON-schema prompts for split_into_insights and tag; FastEmbedEmbedder with a 384-dimension model; OpenRouterOCR using a vision model for notebook photos. Implement glossary correction with fuzzy matching of aliases. Replace the /ask stub with retrieval: embed the question, top 8 insights by cosine distance plus keyword match, filtered by scope, then the LLM answers only from those insights and returns citations by insight id. If no insight is relevant, say so instead of guessing. Keep stubs working for tests.
+Step 9. Add real implementations behind the existing interfaces, selected when USE_STUBS=false: SherpaTranscriber using sherpa-onnx with an English Parakeet model (download script for Mac and Windows into api/models/, chunk long audio with ffmpeg); OpenRouterLLM using OPENROUTER_MODEL with JSON-schema prompts for split_into_insights and tag; FastEmbedEmbedder with a 384-dimension model; OpenRouterOCR using a vision model for notebook photos. Implement glossary correction with fuzzy matching of aliases. **Ask Ryze first slice (implemented):** the Next.js server owns the `AskAI` stub and OpenRouter provider, using the official `@openrouter/sdk`; set `USE_STUBS=false`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL=google/gemma-4-31b-it:free` and `OPENROUTER_FALLBACK_MODELS=google/gemma-4-26b-a4b-it:free,z-ai/glm-5.3:free,nvidia/nemotron-3.5-super-vl:free` in `web/.env.local` (up to 5 fallbacks, spread across providers; OpenRouter takes 3 models a request, so later ones are tried in a second request only when the first group is rate-limited or down) (never expose the key with a `NEXT_PUBLIC_` prefix). The server derives bounded filters locally, calls the single authenticated FastAPI `retrieve()` endpoint, and sends only returned, permission-filtered evidence to OpenRouter for one grounded answer request. Responses use JSON mode when supported, are validated with Zod, are written as a paragraph with record numbers in it, which the server splits into cited passages (`web/lib/ask-prose.ts`), leaving out sentences without a citation and anything past 5 sentences, and accept citations only when their IDs belong to retrieved records; provider errors do not fall back to fabricated answers. Reasoning is off by default (`OPENROUTER_REASONING_ENABLED=false`) and is switched off explicitly for known reasoning models, since some free models reason by default. The answer request allows 4096 completion tokens and times out after 45 seconds; an unusable reply (broken JSON or no citations) is asked for once more; each record sent to the model is cut to 1,200 characters. Citation IDs are validated as GUIDs, not RFC UUIDs, because `clone_template_team` copies ids as `md5(...)::uuid`. Server logs record only the failure stage, code, HTTP status, provider name, limit source and finish reason. Private reasoning details are never returned to the browser; capabilities are enabled only for models with verified support. Insights use keyword search and tasks use current database fields with validated status/date/player filters; optional folder scopes use virtual Library metadata and file scopes resolve only accessible files. The info popover fetches current-key quota metadata for display only; it does not block or preflight an Ask. Semantic vector ranking and re-embedding stub-created records remain deferred until a real Embedder is integrated. Continue implementing the pipeline services above while keeping stubs working for tests.
 ```
 
 - [ ] A real 2-minute recorded debrief becomes correct-looking cards
 - [ ] Champion and player names are spelled right after glossary correction
-- [ ] Ask Ryze answers cite real insights, and says when it does not know
+- [ ] Ask Ryze answers cite real insights, and says when it does not know (live OpenRouter verification pending)
 
 ### Step 10: Integrations, placeholders first 
 

@@ -15,6 +15,7 @@ from app.models import AccessCode, AccessCodeClaim, Team, TeamInvite, TeamMember
 from app.permissions import require
 from app.routers.me import me_out
 from app.schemas import InviteOut, MemberOut, MemberRoleIn, MeOut
+from app.services import ask_chat
 from app.services.images import DEFAULT_AVATAR, image_url, read_image, store_image, team_logo_prefix
 from app.services.invites import INVITE_ROLES, InviteRole, current_invite, invite_url, issue_invite
 
@@ -180,6 +181,8 @@ def change_role(
     target = team_member_or_404(db, team_id, user_id)
     if payload.role != "head_coach":
         keep_a_head_coach(db, team_id, target)
+    if payload.role != target.role:
+        ask_chat.clear_member_history(db, team_id, target.user_id)
     target.role = payload.role
     if payload.role != "player":
         target.player_id = None
@@ -194,6 +197,7 @@ def remove_member(
     own_team(member, team_id)
     target = team_member_or_404(db, team_id, user_id)
     keep_a_head_coach(db, team_id, target)
+    ask_chat.clear_member_history(db, team_id, target.user_id)
     db.delete(target)
     db.commit()
     return Response(status_code=204)

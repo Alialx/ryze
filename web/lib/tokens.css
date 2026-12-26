@@ -11,6 +11,7 @@
   --white: #ffffff; /* icons and text on --purple and --purple-strong only */
   --text: #111111;
   --muted: #66627c;
+  --faint: #75718b; /* small labels and notes, on white cards only */
   --border: #918daf; /* inputs and outline buttons, where the edge shows the control */
   --separator: #e6e4f3; /* card edges and list dividers */
   --primary: #111111;
@@ -66,6 +67,7 @@
   --card: #17181b;
   --text: #ededed;
   --muted: #8b8d93; /* not in the brief; a mid grey that reads on #17181B */
+  --faint: var(--muted);
   --border: #686b77;
   --separator: #2a2c32;
   --card-shadow: none;

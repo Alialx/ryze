@@ -210,6 +210,43 @@ def me_id(client: TestClient) -> str:
     return client.headers["Authorization"].removeprefix("Bearer test-")
 
 
+def add_saved_ask_data(db_session: Session, user_id: uuid.UUID) -> None:
+    now = datetime.now(UTC)
+    db_session.add_all(
+        [
+            m.AskTurn(
+                id=uuid.uuid4(),
+                team_id=DEV_TEAM_ID,
+                user_id=user_id,
+                chat_id=uuid.uuid4(),
+                question="What did the staff discuss?",
+                kind="ai",
+                answer={"answer": "Staff-only conversation", "claims": []},
+                created_at=now,
+            ),
+            m.AskCache(
+                id=uuid.uuid4(),
+                team_id=DEV_TEAM_ID,
+                user_id=user_id,
+                cache_key="a" * 64,
+                answer={"answer": "Staff-only cached answer"},
+                expires_at=now + timedelta(days=1),
+            ),
+        ]
+    )
+    db_session.commit()
+
+
+def assert_no_saved_ask_data(db_session: Session, user_id: uuid.UUID) -> None:
+    turns = db_session.scalar(
+        select(func.count()).select_from(m.AskTurn).where(m.AskTurn.team_id == DEV_TEAM_ID, m.AskTurn.user_id == user_id)
+    )
+    cached = db_session.scalar(
+        select(func.count()).select_from(m.AskCache).where(m.AskCache.team_id == DEV_TEAM_ID, m.AskCache.user_id == user_id)
+    )
+    assert turns == 0 and cached == 0
+
+
 def test_the_last_head_coach_cannot_be_demoted_or_removed(client: TestClient, client_as) -> None:
     myself = me_id(client)
     url = f"/teams/{DEV_TEAM_ID}/members/{myself}"
@@ -226,7 +263,7 @@ def test_the_last_head_coach_cannot_be_demoted_or_removed(client: TestClient, cl
     assert client.get("/me").status_code == 401
 
 
-def test_only_head_coaches_manage_members(client: TestClient, client_as) -> None:
+def test_only_head_coaches_manage_members(client: TestClient, client_as, db_session: Session) -> None:
     coach, player = client_as("coach"), client_as("player")
     player_url = f"/teams/{DEV_TEAM_ID}/members/{me_id(player)}"
     assert coach.patch(player_url, json={"role": "coach"}).status_code == 403
@@ -234,11 +271,16 @@ def test_only_head_coaches_manage_members(client: TestClient, client_as) -> None
     assert client.patch(f"/teams/{DEV_TEAM_ID}/members/{uuid.uuid4()}", json={"role": "coach"}).status_code == 404
     assert client.patch(player_url, json={"role": "boss"}).status_code == 422
 
+    player_id = uuid.UUID(me_id(player))
+    add_saved_ask_data(db_session, player_id)
     # Leaving the player role drops the roster link.
     assert client.patch(player_url, json={"role": "analyst"}).json()["role"] == "analyst"
+    assert_no_saved_ask_data(db_session, player_id)
     me = player.get("/me").json()
     assert me["role"] == "analyst" and me["player"] is None
+    add_saved_ask_data(db_session, player_id)
     assert client.delete(player_url).status_code == 204
+    assert_no_saved_ask_data(db_session, player_id)
     assert player.get("/me").status_code == 401
 
 
