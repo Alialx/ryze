@@ -3,18 +3,20 @@
 import hashlib
 import re
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import Select, any_, case, false, func, or_, select
+from sqlalchemy import Select, and_, any_, case, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.auth import Member
-from app.models import ActionItem, Event, Insight, Opponent, Player, Source, Transcript
+from app.models import ActionItem, Board, Event, Insight, Opponent, Player, Source, Transcript, VodDrawing
 from app.permissions import can, visible_action_items, visible_insights
 from app.services.ask_chat import Scope
+from app.services.drawing import BOARD_TEXTS, DRAWING_TEXTS, category_name, drawing_name, notes_on
 
 FolderSlug = Literal["scrims", "matches", "opponents", "players", "draft", "patch-notes", "vods"]
 RecordType = Literal["insight", "action_item", "source"]
@@ -36,8 +38,9 @@ ROLE_WORDS: dict[str, str] = {
     "adc": "bot", "marksman": "bot", "botlaner": "bot", "bot laner": "bot",
     "support": "support", "supp": "support",
 }
-# Placed after the record kind in the ranking: insights are the cards people approve.
-KIND_ORDER = {"insight": 0, "action_item": 1, "transcript": 2, "source": 3}
+# Breaks ties in the ranking. Insights and drawings with something written about them take turns;
+# boards, and drawings with only a name, category or notes on them, come after the tasks.
+KIND_ORDER = {"insight": 0, "drawing": 0, "action_item": 1, "sketch": 2, "board": 3, "transcript": 4, "source": 5}
 
 
 class AskFilters(BaseModel):
@@ -112,6 +115,12 @@ def _source_scope(statement: Select, member: Member) -> Select:
             return statement.where(false())
         statement = statement.where(Source.player_id == member.player_id)
     return statement
+
+
+def _watchable_vods(statement: Select, member: Member) -> Select:
+    """Every VOD of the team: players watch them all, though only their own files' details and
+    transcripts are searched for them (_source_scope)."""
+    return statement.where(Source.team_id == member.team_id, Source.kind == "vod")
 
 
 def _source_folder_clause(folder: FolderSlug, team_id: uuid.UUID):
@@ -191,7 +200,7 @@ def _task_folder_clause(folder: FolderSlug, team_id: uuid.UUID):
     return ActionItem.source_id.in_(select(Source.id).where(Source.team_id == team_id, source_clause))
 
 
-def _matching_terms(columns: list, keywords: list[str]):
+def _matching_terms(columns: Sequence, keywords: list[str]):
     if not keywords:
         return None
     return or_(
@@ -344,7 +353,7 @@ def _latest_file(db: Session, member: Member, filters: AskFilters, resolved: Res
         events = select(Event.id).where(Event.team_id == member.team_id, Event.type == filters.kind_hint)
         statement = statement.where(Source.event_id.in_(events))
     else:
-        statement = statement.where(Source.kind == "vod")
+        statement = _watchable_vods(select(Source), member).where(Source.status.in_(("ready", "stored")))
     if opponent_events is not None:
         statement = statement.where(Source.event_id.in_(opponent_events))
     return db.scalar(statement.order_by(Source.created_at.desc()).limit(1))
@@ -353,6 +362,134 @@ def _latest_file(db: Session, member: Member, filters: AskFilters, resolved: Res
 def _score(text: str, keywords: list[str]) -> int:
     lower = text.lower()
     return sum(1 for keyword in keywords if keyword.lower() in lower)
+
+
+def _drawing_folder_clause(folder: FolderSlug, team_id: uuid.UUID):
+    if folder == "draft":
+        return VodDrawing.category == "draft_execution"
+    if folder == "opponents":
+        return Source.event_id.in_(select(Event.id).where(Event.team_id == team_id, Event.opponent_id.is_not(None)))
+    if folder in ("scrims", "matches", "vods"):
+        return _source_folder_clause(folder, team_id)
+    return false()  # drawings aren't tagged to players or patch notes
+
+
+def _notes(canvas: VodDrawing | Board, keywords: list[str]) -> str:
+    """The words written on it, the notes that match the question first."""
+    return "; ".join(sorted(notes_on(canvas), key=lambda note: -_score(note, keywords)))
+
+
+def _drawing_evidence(drawing: VodDrawing, vod_name: str, keywords: list[str]) -> Evidence:
+    category = category_name(drawing)
+    notes = _notes(drawing, keywords)
+    # Long fields are cut one by one, so a long observation never pushes out the takeaway.
+    written = [
+        f"{name}: {_excerpt(value, keywords, limit)}"
+        for name, value, limit in (
+            ("Drawing", drawing.label, 200),
+            ("Observation", drawing.observation, 700),
+            ("Coaching takeaway", drawing.takeaway, 700),
+            ("Category", category, 100),
+            ("Notes on the drawing", notes[:200], 200),
+        )
+        if value
+    ]
+    everything = " ".join(filter(None, (drawing.label, category, drawing.observation, drawing.takeaway, notes)))
+    return Evidence(
+        # The web app opens the drawing by the id in here: see drawingId in web/lib/ask-citations.ts
+        citation_id=f"drawing:{drawing.id}",
+        kind="source",
+        label=drawing_name(drawing),
+        text="\n".join([*written, f"VOD: {vod_name[:80]}"]),
+        source_id=drawing.source_id,
+        source_kind="vod",
+        vod_seconds=drawing.seconds,
+        score=_score(everything, keywords),
+    )
+
+
+def _drawings(
+    db: Session,
+    member: Member,
+    folder: FolderSlug | None,
+    file_id: uuid.UUID | None,
+    resolved: Resolved,
+    keywords: list[str],
+    require_keywords: bool,
+) -> list[tuple[str, Evidence]]:
+    """Drawings on VOD frames that have words to search. Like the VOD page, open to every role."""
+    statement = (
+        select(VodDrawing, func.coalesce(Source.title, Source.filename))
+        .join(Source, and_(Source.id == VodDrawing.source_id, Source.team_id == member.team_id))
+        .where(
+            VodDrawing.team_id == member.team_id,
+            or_(*(text.is_not(None) for text in DRAWING_TEXTS)),
+        )
+    )
+    if file_id:
+        statement = statement.where(VodDrawing.source_id == file_id)
+    else:
+        if folder:
+            statement = statement.where(_drawing_folder_clause(folder, member.team_id))
+        if resolved.player_id:
+            statement = statement.where(_matching_terms(DRAWING_TEXTS, [resolved.player_name]))
+        if resolved.opponent_id:
+            # TODO: also use the drawing's scouting link once it has one
+            played = select(Event.id).where(
+                Event.team_id == member.team_id, Event.opponent_id == resolved.opponent_id
+            )
+            statement = statement.where(
+                or_(Source.event_id.in_(played), _matching_terms(DRAWING_TEXTS, [resolved.opponent_name]))
+            )
+    if require_keywords:
+        statement = statement.where(_matching_terms([*DRAWING_TEXTS, Source.filename, Source.title], keywords))
+    described = or_(VodDrawing.observation.is_not(None), VodDrawing.takeaway.is_not(None))
+    rows = db.execute(
+        statement.order_by(case((described, 0), else_=1), VodDrawing.created_at.desc()).limit(MAX_RESULTS_PER_TYPE)
+    ).all()
+    return [
+        (
+            "drawing" if drawing.observation or drawing.takeaway else "sketch",
+            _drawing_evidence(drawing, vod_name, keywords),
+        )
+        for drawing, vod_name in rows
+    ]
+
+
+def _boards(
+    db: Session, member: Member, folder: FolderSlug | None, resolved: Resolved, keywords: list[str], require_keywords: bool
+) -> list[tuple[str, Evidence]]:
+    """Blank boards with a name or notes, open to every role. They belong to no file, player or
+    opponent, so a question about one of those finds only the boards that name them."""
+    if folder not in (None, "draft"):
+        return []
+    statement = select(Board).where(
+        Board.team_id == member.team_id, or_(*(text.is_not(None) for text in BOARD_TEXTS))
+    )
+    for name in ("draft" if folder else None, resolved.player_name, resolved.opponent_name):
+        if name:
+            statement = statement.where(_matching_terms(BOARD_TEXTS, [name]))
+    if require_keywords:
+        statement = statement.where(_matching_terms(BOARD_TEXTS, keywords))
+    boards = db.scalars(statement.order_by(Board.created_at.desc()).limit(MAX_RESULTS_PER_TYPE)).all()
+    found = []
+    for board in boards:
+        notes = _notes(board, keywords)
+        text = f"Board: {board.title}" + (f"\nNotes on the board: {notes[:1500]}" if notes else "")
+        found.append(
+            (
+                "board",
+                Evidence(
+                    citation_id=f"board:{board.id}",
+                    kind="source",
+                    label=board.title,
+                    text=text,
+                    source_kind="board",
+                    score=_score(f"{board.title} {notes}", keywords),
+                ),
+            )
+        )
+    return found
 
 
 def _fingerprint(evidence: list[Evidence]) -> str:
@@ -369,7 +506,9 @@ def _carry_on(db: Session, member: Member, carry: Scope, resolved: Resolved) -> 
     """The chat's earlier file, or else its player and opponent, checked again against what
     the member may see now: saved ids are only hints, never trusted on their own."""
     if carry.file_id:
-        source = db.scalar(_source_scope(select(Source), member).where(Source.id == carry.file_id))
+        source = db.scalar(_source_scope(select(Source), member).where(Source.id == carry.file_id)) or db.scalar(
+            _watchable_vods(select(Source), member).where(Source.id == carry.file_id)
+        )
         if source is not None:
             return source, resolved
     player = (
@@ -394,7 +533,7 @@ def _carry_on(db: Session, member: Member, carry: Scope, resolved: Resolved) -> 
 
 
 def retrieve(db: Session, member: Member, filters: AskFilters) -> list[Evidence]:
-    """Return bounded, role-visible evidence from sources, insights and action items."""
+    """Return bounded, role-visible evidence from sources, insights, drawings, boards and action items."""
     return search(db, member, filters).evidence
 
 
@@ -473,6 +612,11 @@ def search(db: Session, member: Member, filters: AskFilters, carry: Scope | None
                     ),
                 )
             )
+
+        # Drawings are the team's notes too, so they are searched whenever insights are.
+        candidates += _drawings(db, member, filters.folder, file_id, resolved, keywords, require_keywords)
+        if file_id is None:
+            candidates += _boards(db, member, filters.folder, resolved, keywords, require_keywords)
 
     if "action_item" in filters.record_types:
         statement = visible_action_items(
@@ -649,11 +793,15 @@ def search(db: Session, member: Member, filters: AskFilters, carry: Scope | None
                 )
             )
 
-    # Best keyword matches first; ties keep insights ahead of tasks, transcripts and file
-    # details, then the order each query returned (approved insights and newest first).
-    ranked = sorted(
-        enumerate(candidates), key=lambda pair: (-pair[1][1].score, KIND_ORDER[pair[1][0]], pair[0])
-    )
+    # Best keyword matches first; ties keep insights and described drawings ahead of tasks,
+    # transcripts and file details, then the order each query returned (approved insights and
+    # newest first). Places are counted per kind, so insights and drawings take turns.
+    places: dict[str, int] = {}
+    placed = []
+    for record_kind, item in candidates:
+        places[record_kind] = places.get(record_kind, 0) + 1
+        placed.append((places[record_kind], (record_kind, item)))
+    ranked = sorted(placed, key=lambda pair: (-pair[1][1].score, KIND_ORDER[pair[1][0]], pair[0]))
     evidence: list[Evidence] = []
     sources_with_insights: set[uuid.UUID] = set()
     for _, (record_kind, item) in ranked:

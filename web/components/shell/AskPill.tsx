@@ -11,6 +11,8 @@ import {
   Lightbulb,
   MessageSquare,
   Mic,
+  PenTool,
+  Presentation,
   RefreshCw,
   Swords,
   type LucideIcon,
@@ -19,12 +21,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { RoleIcon } from "@/components/RoleIcon";
-import { citationHref, useAsk, useAskSuggestions } from "@/components/shell/AskPanel";
+import { boardHref, citationHref, drawingHref, useAsk, useAskSuggestions } from "@/components/shell/AskPanel";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ApiError, useAskStatus, useSearch, type SearchResults } from "@/lib/api";
 import { modelDisplayName, planQuestion, questionHint } from "@/lib/ask-question";
 import { APP_ROOT } from "@/lib/nav";
 import { useMemberRole } from "@/lib/session";
+import { BARE_FIELD_CLASS, FIELD_BOX_CLASS } from "@/lib/fields";
 import { cn } from "@/lib/utils";
 
 const KIND_ICONS: Record<string, LucideIcon> = {
@@ -80,6 +83,22 @@ function resultRows(results: SearchResults | undefined, isCoach: boolean): Row[]
             : APP_ROOT,
       icon: icon(Lightbulb),
     })),
+    ...(results.drawings ?? []).map((d) => ({
+      type: "result" as const,
+      key: `drawing-${d.id}`,
+      label: d.name,
+      detail: "Drawing",
+      href: drawingHref(d),
+      icon: icon(PenTool),
+    })),
+    ...(results.boards ?? []).map((b) => ({
+      type: "result" as const,
+      key: `board-${b.id}`,
+      label: b.name,
+      detail: "Board",
+      href: boardHref(b.id),
+      icon: icon(Presentation),
+    })),
   ];
 }
 
@@ -110,7 +129,7 @@ interface AskPillProps {
  * The one entry point for asking and searching: in the header, or in the Ask Ryze card on Home.
  * Only one is on screen at a time, so Ctrl+K always has one place to go.
  */
-export function AskPill({ placement = "down", suggestions = true, borderClass = "border-separator" }: AskPillProps) {
+export function AskPill({ placement = "down", suggestions = true, borderClass = "border-field" }: AskPillProps) {
   const router = useRouter();
   const { ask, openChat, pending } = useAsk();
   const suggestionList = useAskSuggestions();
@@ -200,7 +219,8 @@ export function AskPill({ placement = "down", suggestions = true, borderClass = 
         {/* 36px icons in a 48px pill: 6px from its edges, border included, and 4px apart. */}
         <div
           className={cn(
-            "flex h-12 items-center gap-1 rounded-full border bg-card pr-[5px] pl-4 shadow-card transition-[border-color,box-shadow] duration-200 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring",
+            FIELD_BOX_CLASS,
+            "flex h-12 items-center gap-1 rounded-full pr-[5px] pl-4 shadow-card duration-200",
             borderClass,
           )}
         >
@@ -222,7 +242,7 @@ export function AskPill({ placement = "down", suggestions = true, borderClass = 
             }}
             onFocus={() => setOpen(true)}
             onKeyDown={onKeyDown}
-            className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+            className={cn(BARE_FIELD_CLASS, "h-full")}
           />
           <button
             type="button"

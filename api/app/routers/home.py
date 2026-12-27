@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 from app.auth import CurrentMember, Member
 from app.db import get_db
 from app.models import ActionItem, Event, Insight, Opponent, Source
-from app.patch import CURRENT_PATCH
 from app.permissions import can, visible_insights
 from app.routers.events import event_title
 from app.routers.tasks import OPEN_STATUSES, task_scope, today_utc
@@ -22,6 +21,7 @@ from app.schemas import (
     SnapshotOut,
     StatOut,
 )
+from app.services.patch_notes import check_if_due, latest
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
@@ -58,6 +58,16 @@ def home_counts(db: Session, member: Member, today: date, now: datetime) -> Home
     )
 
 
+def patch_stat(db: Session) -> PatchStatOut | None:
+    """How many champions the newest patch changed, against the patch before it."""
+    check_if_due(db)
+    counts = [(patch.version, len(patch.content["champions"])) for patch in latest(db, 2)]
+    if not counts:
+        return None
+    version, value = counts[0]
+    return PatchStatOut(label=version, value=value, previous=counts[-1][1])
+
+
 def snapshot(db: Session, member: Member, now: datetime) -> SnapshotOut:
     def vod_hours(before: datetime) -> float:
         seconds = db.scalar(
@@ -84,12 +94,7 @@ def snapshot(db: Session, member: Member, now: datetime) -> SnapshotOut:
             value=insights_between(now - WEEK, now + timedelta(seconds=1)),
             previous=insights_between(now - 2 * WEEK, now - WEEK),
         ),
-        # TODO: seeded until champion pools and patch notes are available; see app/patch.py
-        patch_changes=PatchStatOut(
-            label=CURRENT_PATCH.label,
-            value=CURRENT_PATCH.champions_changed,
-            previous=CURRENT_PATCH.previous,
-        ),
+        patch_changes=patch_stat(db),
     )
 
 

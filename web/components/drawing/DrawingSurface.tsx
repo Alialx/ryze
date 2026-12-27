@@ -8,6 +8,8 @@ import type { DrawingTools } from "@/components/drawing/DrawingToolbar";
 import {
   anchorOf,
   colorToken,
+  isCustomColor,
+  textOn,
   hitTest,
   isLongNote,
   moveShape,
@@ -21,9 +23,10 @@ import {
   type NewShape,
   type Point,
   type Shape,
-  type ShapeColor,
+  type QuickColor,
   type Surface,
 } from "@/lib/drawing";
+import { FIELD_CLASS } from "@/lib/fields";
 import { cn } from "@/lib/utils";
 
 const WIDTH = 1000;
@@ -31,7 +34,7 @@ const ERASER_RADIUS = 14; // pixels
 const SHAPE_NAMES = { pen: "Pen line", arrow: "Arrow", circle: "Circle", text: "Note", image: "Picture" };
 
 // Text needs a solid background to stay readable over a video, so notes are small chips.
-const NOTE_COLORS: Record<ShapeColor, string> = {
+const NOTE_COLORS: Record<QuickColor, string> = {
   purple: "bg-purple-tint text-purple-strong",
   blue: "bg-blue-tint text-purple-strong",
   white: "bg-white text-black",
@@ -345,10 +348,13 @@ export function DrawingSurface({
             className={cn(
               long ? "max-h-full max-w-[min(50%,32rem)] overflow-y-auto" : "max-w-[min(40%,16rem)]",
               "absolute flex w-max items-start gap-1.5 rounded-[14px] p-1 pr-2.5 text-xs leading-5 font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:text-sm",
-              NOTE_COLORS[shape.color],
+              !isCustomColor(shape.color) && NOTE_COLORS[shape.color],
               dragging && "pointer-events-none",
             )}
-            style={placeNote([shape.x, shape.y], long)}
+            style={{
+              ...placeNote([shape.x, shape.y], long),
+              ...(isCustomColor(shape.color) && { backgroundColor: shape.color, color: textOn(shape.color) }),
+            }}
           >
             <Avatar src={person.avatar} name={person.name} className="size-5 text-[9px]" />
             <span className="min-w-0 break-words whitespace-pre-wrap">{shape.text}</span>
@@ -362,7 +368,7 @@ export function DrawingSurface({
           aria-label="Note text"
           placeholder="Type a note, then press Enter"
           maxLength={200}
-          className="absolute h-9 w-60 max-w-[60%] rounded-[12px] border border-border bg-white px-3 text-sm text-black outline-none focus:ring-2 focus:ring-ring"
+          className={cn(FIELD_CLASS, "absolute h-9 w-60 max-w-[60%]")}
           style={placeNote(note)}
           onBlur={(event) => saveNote(event.target.value)}
           onKeyDown={(event) => {

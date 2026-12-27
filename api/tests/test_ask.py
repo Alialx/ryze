@@ -193,6 +193,193 @@ def test_latest_debrief_scopes_retrieval_to_the_newest_debrief(
     assert {item["source_id"] for item in body["evidence"]} == {str(newest.id)}
 
 
+# --- drawings ---
+
+VOD = stable_id("source", "vod_alpha_g2")
+
+
+def add_drawing(db: Session, **changes) -> str:
+    """A drawing with one circle, and any words given."""
+    circle = {"id": str(uuid.uuid4()), "type": "circle", "color": "purple", "x": 0.5, "y": 0.5, "r": 0.1}
+    note = changes.pop("note", None)
+    text = {"id": str(uuid.uuid4()), "type": "text", "color": "purple", "x": 0.5, "y": 0.5, "text": note}
+    drawing = m.VodDrawing(
+        **{"id": uuid.uuid4(), "team_id": DEV_TEAM_ID, "source_id": VOD, "seconds": 108,
+           "shapes": [circle, text] if note else [circle], **changes}
+    )
+    db.add(drawing)
+    db.commit()
+    return f"drawing:{drawing.id}"
+
+
+def drawings_in(body: dict) -> list[str]:
+    return [item["citation_id"] for item in body["evidence"] if item["citation_id"].startswith("drawing:")]
+
+
+@pytest.mark.parametrize("words", [
+    {"label": "Quokka setup"}, {"observation": "The quokka was late"}, {"takeaway": "Quokka first"},
+    {"note": 'Put a "quokka" here'},
+])
+def test_every_role_finds_drawings_by_their_words(
+    client: TestClient, player: TestClient, db_session: Session, words: dict  # noqa: F811
+) -> None:
+    made = add_drawing(db_session, **words)
+    add_drawing(db_session)  # nothing written, so never found
+    for member in (client, player):
+        body = retrieve(member, {"keywords": ["quokka"]})
+        assert drawings_in(body) == [made]
+        assert body["strong"] is True
+        item = body["evidence"][0]
+        assert (item["source_id"], item["source_kind"], item["vod_seconds"]) == (str(VOD), "vod", 108)
+        assert item["score"] == 1 and "quokka" in item["text"].lower()
+
+
+def test_drawings_are_found_by_category_and_folder(client: TestClient, db_session: Session) -> None:
+    pathing = add_drawing(db_session, category="jungle_pathing")
+    draft = add_drawing(db_session, category="draft_execution")
+    assert pathing in drawings_in(retrieve(client, {"keywords": ["pathing"]}))
+    in_draft = drawings_in(retrieve(client, {"folder": "draft", "keywords": ["execution"]}))
+    assert draft in in_draft and pathing not in in_draft
+    assert drawings_in(retrieve(client, {"folder": "patch-notes"})) == []
+    assert drawings_in(retrieve(client, {"record_types": ["action_item"]})) == []
+
+
+def test_drawings_follow_the_player_and_opponent_asked_about(client: TestClient, db_session: Session) -> None:
+    event = m.Event(
+        id=uuid.uuid4(), team_id=DEV_TEAM_ID, type="scrim",
+        starts_at=datetime.now(UTC), ends_at=datetime.now(UTC),
+        opponent_id=db_session.scalar(
+            select(m.Opponent.id).where(m.Opponent.team_id == DEV_TEAM_ID, m.Opponent.name == "Team Alpha")
+        ),
+    )
+    db_session.add(event)
+    db_session.flush()
+    vod = m.Source(
+        id=uuid.uuid4(), team_id=DEV_TEAM_ID, kind="vod", filename="scrim.mp4", object_key="x", status="ready",
+        event_id=event.id,
+    )
+    other = m.Source(
+        id=uuid.uuid4(), team_id=DEV_TEAM_ID, kind="vod", filename="solo.mp4", object_key="y", status="ready",
+    )
+    db_session.add_all([vod, other])
+    db_session.flush()
+    played = add_drawing(db_session, source_id=vod.id, observation="Late rotation")
+    named = add_drawing(db_session, source_id=other.id, observation="Player Jungle paths like Team Alpha")
+    neither = add_drawing(db_session, source_id=other.id, observation="Wave crash")
+    about_alpha = drawings_in(retrieve(client, {"text": "what did we note about team alpha"}))
+    assert {played, named} <= set(about_alpha) and neither not in about_alpha
+    assert drawings_in(retrieve(client, {"text": "how does player jungle path"})) == [named]
+
+
+def test_long_details_keep_the_takeaway_and_edits_change_the_cache_key(client: TestClient, db_session: Session) -> None:
+    made = add_drawing(db_session, observation="quokka " * 140, takeaway="Move first")
+    request = {"filters": {"keywords": ["quokka"]}, "cache_scope": "ai:quokka"}
+    before = client.post("/ask/retrieve", json=request).json()
+    assert "Coaching takeaway: Move first" in before["evidence"][0]["text"]
+    edited = client.patch(f"/drawings/{made.removeprefix('drawing:')}/details", json={"takeaway": "Move second"})
+    assert edited.status_code == 200
+    assert client.post("/ask/retrieve", json=request).json()["cache_key"] != before["cache_key"]
+
+
+def test_insights_and_drawings_share_the_answer(client: TestClient, db_session: Session) -> None:
+    for n in range(12):
+        db_session.add(m.Insight(
+            id=uuid.uuid4(), team_id=DEV_TEAM_ID, source_id=VOD, text=f"Quokka insight {n}", status="approved",
+        ))
+        add_drawing(db_session, observation=f"Quokka drawing {n}")
+    body = retrieve(client, {"keywords": ["quokka"]})
+    assert len(body["evidence"]) == MAX_EVIDENCE and len(drawings_in(body)) == MAX_EVIDENCE // 2
+
+
+def test_other_teams_drawings_are_never_found(client: TestClient, db_session: Session) -> None:
+    other = m.Team(id=uuid.uuid4(), name="Other team")
+    db_session.add(other)
+    db_session.flush()
+    add_drawing(db_session, team_id=other.id, observation="Quokka")
+    assert retrieve(client, {"keywords": ["quokka"]})["evidence"] == []
+
+
+# --- boards ---
+
+
+def add_board(db: Session, title: str = "Untitled board", notes: tuple[str, ...] = (), team_id=DEV_TEAM_ID) -> str:
+    shapes = [
+        {"id": str(uuid.uuid4()), "type": "text", "color": "purple", "x": 0.5, "y": 0.5, "text": note} for note in notes
+    ]
+    board = m.Board(id=uuid.uuid4(), team_id=team_id, title=title, shapes=shapes)
+    db.add(board)
+    db.commit()
+    return f"board:{board.id}"
+
+
+def boards_in(body: dict) -> set[str]:
+    return {item["citation_id"] for item in body["evidence"] if item["citation_id"].startswith("board:")}
+
+
+def test_every_role_finds_boards_by_name_or_notes(
+    client: TestClient, player: TestClient, db_session: Session  # noqa: F811
+) -> None:
+    named = add_board(db_session, "Quokka plans")
+    written = add_board(db_session, notes=("wave " * 200, "wave " * 200, "Quokka top side"))
+    add_board(db_session)  # nothing written, so never found
+    other = m.Team(id=uuid.uuid4(), name="Other team")
+    db_session.add(other)
+    db_session.flush()
+    add_board(db_session, "Quokka secrets", team_id=other.id)
+    for member in (client, player):
+        body = retrieve(member, {"keywords": ["quokka"]})
+        assert boards_in(body) == {named, written} and body["strong"] is True
+        item = next(i for i in body["evidence"] if i["citation_id"] == written)
+        assert "Notes on the board: Quokka top side" in item["text"]  # the matching note comes first
+        assert (item["source_id"], item["source_kind"]) == (None, "board")
+    assert boards_in(retrieve(client, {"keywords": ["untitled"]})) == set()
+
+
+def test_boards_are_left_out_of_questions_about_something_else(client: TestClient, db_session: Session) -> None:
+    alpha = add_board(db_session, "Plans for Team Alpha")
+    draft = add_board(db_session, "Draft ideas")
+    assert boards_in(retrieve(client, {"text": "what did we note about team alpha"})) <= {alpha}
+    assert boards_in(retrieve(client, {"text": "team alpha plans", "keywords": ["alpha", "plans"]})) == {alpha}
+    assert boards_in(retrieve(client, {"folder": "draft", "keywords": ["ideas"]})) == {draft}
+    assert boards_in(retrieve(client, {"folder": "vods"})) == set()
+    assert boards_in(retrieve(client, {"latest": True, "kind_hint": "vod"})) == set()
+
+
+# --- the last VOD ---
+
+
+def test_players_ask_about_the_teams_last_vod_and_see_only_what_they_may(
+    player: TestClient, db_session: Session  # noqa: F811
+) -> None:
+    vod = m.Source(
+        id=uuid.uuid4(), team_id=DEV_TEAM_ID, kind="vod", filename="tonight.mp4", object_key="z", status="ready",
+        description="Staff description", created_at=datetime.now(UTC),
+    )
+    db_session.add(vod)
+    db_session.flush()
+    db_session.add(m.Transcript(team_id=DEV_TEAM_ID, source_id=vod.id, text="Private transcript", segments=[]))
+    shown = m.Insight(
+        id=uuid.uuid4(), team_id=DEV_TEAM_ID, source_id=vod.id, text="Good rotation", status="approved", visibility="team",
+    )
+    hidden = m.Insight(
+        id=uuid.uuid4(), team_id=DEV_TEAM_ID, source_id=vod.id, text="Bench plans", status="approved",
+        visibility="staff_only",
+    )
+    db_session.add_all([shown, hidden])
+    made = add_drawing(db_session, source_id=vod.id, observation="Late rotation")
+
+    chat_id = str(uuid.uuid4())
+    latest = {"latest": True, "kind_hint": "vod", "text": "summarise the last vod"}
+    first = player.post("/ask/retrieve", json={"filters": latest, "chat_id": chat_id}).json()
+    assert first["resolved"]["file_label"] == "tonight.mp4"
+    assert {i["citation_id"] for i in first["evidence"]} == {f"insight:{shown.id}", made}
+
+    save_turn(player, chat_id, "Summarise the last vod", "ai", first["scope"])
+    follow_up = {"filters": {"text": "why"}, "chat_id": chat_id}
+    again = player.post("/ask/retrieve", json=follow_up).json()
+    assert {i["citation_id"] for i in again["evidence"]} == {f"insight:{shown.id}", made}
+
+
 def test_unmatched_keywords_give_no_evidence_and_no_strong_match(client: TestClient) -> None:
     body = retrieve(client, {"keywords": ["zzqxv"]})
 

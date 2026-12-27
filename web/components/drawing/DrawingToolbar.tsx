@@ -3,6 +3,7 @@
 import { Circle, Eraser, Hand, MousePointer2, MoveUpRight, Pencil, Type, Undo2, Users, type LucideIcon } from "lucide-react";
 import { createContext, useContext, useEffect, useEffectEvent, useState } from "react";
 
+import { ColorPopover } from "@/components/drawing/ColorPopover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { COLOR_LABELS, COLORS, colorToken, type ShapeColor, type Surface, type Tool } from "@/lib/drawing";
 import { cn } from "@/lib/utils";
@@ -134,6 +135,7 @@ export function DrawingToolbar({
             />
           </ToolButton>
         ))}
+        <ColorPopover surface={surface} color={tools.color} vertical={vertical} onChange={(color) => onChange({ color })} />
         <ToolDivider />
         <ToolButton label="Undo" disabled={!undo} onClick={() => undo?.()}>
           <Undo2 className="size-[18px]" strokeWidth={1.75} aria-hidden />

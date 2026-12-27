@@ -128,7 +128,7 @@ export function BoardEditor({ params }: { params: Promise<{ id: string }> }) {
               canvas={board.canvas}
               label="Board title"
               placeholder="Untitled board"
-              className="h-14 flex-1 scroll-mt-28 px-4 font-heading text-2xl font-medium tracking-tight focus-visible:ring-inset sm:text-3xl"
+              className="h-14 flex-1 scroll-mt-28 px-4 font-heading text-2xl font-medium tracking-tight sm:text-3xl"
             />
             {(manage || board.canvas.created_by === me?.user_id) && (
               <DeleteCanvas kind="boards" id={id} onDeleted={() => router.replace(BOARDS_PATH)} />

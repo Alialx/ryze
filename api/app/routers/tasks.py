@@ -96,6 +96,7 @@ def list_tasks(
     db: Session = Depends(get_db),
     view: Literal["all", "mine", "ai", "overdue"] = "all",
     status: TaskStatus | None = None,
+    open_only: bool = Query(False, description="Leave out completed tasks"),
     player_id: uuid.UUID | None = None,
     q: str | None = Query(None, max_length=200),
     limit: int = Query(50, ge=1, le=200),
@@ -111,6 +112,8 @@ def list_tasks(
         statement = statement.where(ActionItem.due_date < today, ActionItem.status.in_(OPEN_STATUSES))
     if status is not None:
         statement = statement.where(ActionItem.status == status)
+    if open_only:
+        statement = statement.where(ActionItem.status != "completed")
     if player_id is not None:
         statement = statement.where(ActionItem.player_id == player_id)
     if q and q.strip():
@@ -165,7 +168,9 @@ def update_task(
     db: Session = Depends(get_db),
     today: date | None = Query(None),
 ) -> TaskOut:
-    item = db.scalar(task_scope(member).where(ActionItem.id == task_id))
+    # Coaches can bring back a task they removed
+    scope = visible_action_items(select(ActionItem), member) if can(member, "manage_content") else task_scope(member)
+    item = db.scalar(scope.where(ActionItem.id == task_id))
     if item is None:
         raise HTTPException(404, "Task not found")
     changes = body.model_dump(exclude_unset=True)
@@ -182,6 +187,8 @@ def update_task(
     for field in ("text", "status", "priority", "kind"):
         if field in changes and changes[field] is None:
             raise HTTPException(422, f"{field} can't be empty")
+    if changes.get("status") == "suggested" and item.source != "ai":
+        raise HTTPException(422, "Only AI suggestions can be suggested")
     if "text" in changes:
         changes["text"] = changes["text"].strip()
 

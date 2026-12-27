@@ -5,7 +5,10 @@
  */
 
 export type Point = [number, number];
-export type ShapeColor = "purple" | "blue" | "white" | "black";
+export type QuickColor = "purple" | "blue" | "white" | "black";
+/** Any other colour, from the picker: # and six lowercase hex digits. */
+export type CustomColor = `#${string}`;
+export type ShapeColor = QuickColor | CustomColor;
 export type Surface = "vod" | "board";
 export type Tool = "select" | "move" | "pen" | "arrow" | "circle" | "text" | "eraser";
 
@@ -26,8 +29,37 @@ export interface CanvasPerson {
   name: string;
 }
 
+/** What a saved VOD drawing is about. Mirrors DRAWING_CATEGORIES in api/app/models.py. */
+export const CATEGORY_LABELS = {
+  macro: "Macro",
+  jungle_pathing: "Jungle pathing",
+  objective_setup: "Objective setup",
+  teamfight: "Teamfight",
+  vision: "Vision",
+  positioning: "Positioning",
+  draft_execution: "Draft execution",
+  other: "Other",
+} as const;
+export type Category = keyof typeof CATEGORY_LABELS;
+
+/** The details panel's fields. Always empty on boards. */
+export interface DrawingDetails {
+  category: Category | null;
+  observation: string | null;
+  takeaway: string | null;
+}
+
+/** What the details panel saves: the drawing's name, shown there as its title, and its details. */
+export type DrawingChanges = Partial<DrawingDetails & { name: string | null }>;
+
+/** The API's limit for a drawing's or board's name. */
+export const MAX_NAME = 120;
+
+/** The API's limit for the observation and the takeaway. */
+export const MAX_DETAIL = 1000;
+
 /** A VOD drawing or a blank board, without its shapes. */
-export interface CanvasSummary {
+export interface CanvasSummary extends DrawingDetails {
   id: string;
   /** A drawing's label (may be missing) or a board's title */
   name: string | null;
@@ -51,18 +83,34 @@ export type LiveEvent =
   | { type: "moved"; version: number; shape: Shape }
   | { type: "removed"; version: number; shape_id: string }
   | { type: "renamed"; version: number; name: string | null }
+  | ({ type: "details"; version: number; name: string | null } & DrawingDetails)
   | { type: "deleted" };
 
-/** Black would vanish on the dark VOD screen, and white on a white board. */
-export const COLORS: Record<Surface, readonly ShapeColor[]> = {
+/** The quick colours. Black would vanish on the dark VOD screen, and white on a white board. */
+export const COLORS: Record<Surface, readonly QuickColor[]> = {
   vod: ["purple", "blue", "white"],
   board: ["purple", "blue", "black"],
 };
 
-export const COLOR_LABELS: Record<ShapeColor, string> = { purple: "Purple", blue: "Blue", white: "White", black: "Black" };
+export const COLOR_LABELS: Record<QuickColor, string> = { purple: "Purple", blue: "Blue", white: "White", black: "Black" };
 
-/** The design token each colour is drawn with. */
+export function isCustomColor(color: ShapeColor): color is CustomColor {
+  return color.startsWith("#");
+}
+
+/** Black or white, whichever reads better on a note of this colour. */
+export function textOn(color: CustomColor): "#000000" | "#ffffff" {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const channel = parseInt(color.slice(i, i + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  // Where black and white have the same contrast
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff";
+}
+
+/** What each colour is drawn with: a design token, or the custom colour itself. */
 export function colorToken(color: ShapeColor, surface: Surface): string {
+  if (isCustomColor(color)) return color;
   if (color === "purple") return surface === "vod" ? "var(--purple-soft)" : "var(--purple)";
   if (color === "blue") return "var(--blue)";
   return color === "white" ? "var(--white)" : "var(--text)";
@@ -280,6 +328,10 @@ export function applyLive(canvas: Canvas | null, event: LiveEvent): Canvas | nul
   if (event.type === "deleted" || !canvas) return null;
   const version = Math.max(canvas.version, event.version);
   if (event.type === "renamed") return { ...canvas, version, name: event.name };
+  if (event.type === "details") {
+    const { name, category, observation, takeaway } = event;
+    return { ...canvas, version, name, category, observation, takeaway };
+  }
   if (event.type === "removed") return { ...canvas, version, shapes: canvas.shapes.filter((s) => s.id !== event.shape_id) };
   if (event.type === "moved") {
     return { ...canvas, version, shapes: canvas.shapes.map((s) => (s.id === event.shape.id ? event.shape : s)) };

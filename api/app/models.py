@@ -50,6 +50,10 @@ TASK_SOURCES = ("coach", "ai")
 TASK_STATUSES = ("suggested", "scheduled", "in_progress", "completed", "dismissed")
 TASK_PRIORITIES = ("high", "medium", "low")
 TASK_KINDS = ("message", "call", "meeting", "review", "note")
+# What a saved VOD drawing is about. Mirrored in web/lib/drawing.ts.
+DRAWING_CATEGORIES = (
+    "macro", "jungle_pathing", "objective_setup", "teamfight", "vision", "positioning", "draft_execution", "other",
+)
 
 
 def one_of(column: str, values: tuple[str, ...], name: str) -> CheckConstraint:
@@ -309,6 +313,7 @@ class GlossaryTerm(Base):
 
 class VodDrawing(Base):
     __tablename__ = "vod_drawings"
+    __table_args__ = (one_of("category", DRAWING_CATEGORIES, "ck_vod_drawings_category"),)
 
     id: Mapped[uuid.UUID] = uuid_pk()
     team_id: Mapped[uuid.UUID] = team_fk()
@@ -317,6 +322,10 @@ class VodDrawing(Base):
     )
     seconds: Mapped[int] = mapped_column(Integer, nullable=False)
     label: Mapped[str | None] = mapped_column(String(500))
+    # The details panel. TODO: link a drawing to a scouting report once those exist.
+    category: Mapped[str | None] = mapped_column(String(30))
+    observation: Mapped[str | None] = mapped_column(Text)
+    takeaway: Mapped[str | None] = mapped_column(Text)
     # Each shape has an id and its author's id and name; see app/services/drawing.py
     shapes: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
@@ -338,6 +347,19 @@ class Board(Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     created_by_name: Mapped[str | None] = mapped_column(String(60))
     created_at: Mapped[datetime] = created_at_col()
+
+
+class PatchNote(Base):
+    """A League of Legends patch, read from Riot's news pages. The same for every team."""
+
+    __tablename__ = "patch_notes"
+
+    version: Mapped[str] = mapped_column(String(20), primary_key=True)  # such as "26.24"
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # {"champions": [...], "items": [...], "skins": [names], "chromas": [names]}; see services/patch_notes.py
+    content: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class AccessCode(Base):

@@ -1,9 +1,9 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Check, ChevronDown, Copy, FileText, Lightbulb, Play, RotateCcw, Swords, User, X } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, Copy, FileText, Lightbulb, PenTool, Play, Presentation, RotateCcw, Swords, User, X } from "lucide-react";
 import Link from "next/link";
-import { createContext, Fragment, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, lazy, Suspense, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -19,12 +19,17 @@ import {
   type AskChat,
   type Citation,
   type SavedAskAnswer,
+  type SearchResults,
 } from "@/lib/api";
-import { answerText, isAiWritten, leadLine, numberCitations, type NumberedCitation } from "@/lib/ask-citations";
+import { answerText, boardId, drawingId, isAiWritten, leadLine, numberCitations, type NumberedCitation } from "@/lib/ask-citations";
 import { HELP_SUGGESTIONS, planQuestion, progressMessage, type QuestionKind } from "@/lib/ask-question";
 import { APP_ROOT } from "@/lib/nav";
 import { useMemberRole } from "@/lib/session";
+import { BARE_FIELD_CLASS, FIELD_BOX_CLASS } from "@/lib/fields";
 import { cn } from "@/lib/utils";
+
+// Loaded with the first question, so that pages don't carry its animation library
+const TextShimmer = lazy(() => import("@/components/arc/text-shimmer/text-shimmer"));
 
 interface AskContextValue {
   /** Opens the chat and asks the question in it. */
@@ -131,7 +136,7 @@ function SourceList({ sources, onNavigate }: { sources: NumberedCitation[]; onNa
       {open && (
         <ol id={listId} ref={list} className="-mx-2 flex w-[calc(100%+1rem)] flex-col">
           {sources.map(({ number, citation }) => {
-            const Icon = citation.source_kind === "vod" ? Play : FileText;
+            const Icon = citation.source_kind === "vod" ? Play : citation.source_kind === "board" ? Presentation : FileText;
             return (
               <li key={number}>
                 <Link
@@ -189,20 +194,31 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-/** Where a citation leads: a VOD opens at its second; unlinked tasks open their row. */
+/** Where a citation leads: a VOD opens at its second, with the drawing if it is one; boards open; unlinked tasks open their row. */
 export function citationHref(
   citation: Pick<Citation, "source_id" | "source_kind" | "vod_seconds"> &
-    Partial<Pick<Citation, "kind" | "action_item_id">>,
+    Partial<Pick<Citation, "citation_id" | "kind" | "action_item_id">>,
 ): string {
   if (citation.kind === "action_item" && citation.action_item_id && !citation.source_id) {
     return `${APP_ROOT}#task-${citation.action_item_id}`;
   }
+  const board = boardId(citation);
+  if (board) return `${APP_ROOT}/whiteboard/boards/${board}`;
   if (citation.source_kind === "vod" && citation.source_id) {
-    const time = citation.vod_seconds != null ? `?t=${citation.vod_seconds}` : "";
+    const drawing = drawingId(citation);
+    const time = citation.vod_seconds != null ? `?t=${citation.vod_seconds}${drawing ? `&drawing=${drawing}` : ""}` : "";
     return `${APP_ROOT}/vods/${citation.source_id}${time}`;
   }
   return `${APP_ROOT}/library`;
 }
+
+type FoundDrawing = NonNullable<SearchResults["drawings"]>[number];
+
+/** Where a drawing or board found by search opens. */
+export const drawingHref = (drawing: FoundDrawing) =>
+  citationHref({ citation_id: `drawing:${drawing.id}`, source_id: drawing.vod_id, source_kind: "vod", vod_seconds: drawing.seconds });
+export const boardHref = (id: string) =>
+  citationHref({ citation_id: `board:${id}`, source_id: null, source_kind: "board", vod_seconds: null });
 
 /** A full-height panel that slides in from the right, for Dialog content. */
 export const SLIDE_OVER_CLASS =
@@ -229,7 +245,7 @@ function useElapsed(running: boolean): number {
   return elapsed;
 }
 
-/** Players, opponents, files and insights matching the question's main word, for dead ends. */
+/** Players, opponents, files, insights, drawings and boards matching the question's main word, for dead ends. */
 function SearchMatches({ term, onNavigate }: { term: string; onNavigate: () => void }) {
   const search = useSearch(term);
   const data = search.data;
@@ -244,6 +260,8 @@ function SearchMatches({ term, onNavigate }: { term: string; onNavigate: () => v
       Icon: FileText,
     })),
     ...data.insights.map((i) => ({ key: `i-${i.id}`, label: i.summary, href: citationHref(i), Icon: Lightbulb })),
+    ...(data.drawings ?? []).map((d) => ({ key: `d-${d.id}`, label: d.name, href: drawingHref(d), Icon: PenTool })),
+    ...(data.boards ?? []).map((b) => ({ key: `b-${b.id}`, label: b.name, href: boardHref(b.id), Icon: Presentation })),
   ].slice(0, 4);
   if (!rows.length) return null;
   return (
@@ -302,9 +320,16 @@ function AnswerBlock({
   onNavigate: () => void;
 }) {
   if (turn.status === "pending") {
+    const message = progressMessage(turn.kind, elapsed);
     return (
       <div role="status" className="flex flex-col gap-3">
-        <p className="text-sm leading-relaxed text-muted-foreground">{progressMessage(turn.kind, elapsed)}</p>
+        {/* The shimmer marks itself busy, which can keep screen readers from announcing it */}
+        <span className="sr-only">{message}</span>
+        <p aria-hidden className="text-sm leading-relaxed text-faint">
+          <Suspense fallback={message}>
+            <TextShimmer>{message}</TextShimmer>
+          </Suspense>
+        </p>
         <div className="flex flex-col gap-2">
           <Skeleton className="h-4 w-full rounded-full" />
           <Skeleton className="h-4 w-11/12 rounded-full" />
@@ -426,7 +451,7 @@ function Composer({
       }}
       className="border-t border-separator px-4 pt-3 pb-4 sm:px-6"
     >
-      <div className="flex items-end gap-2 rounded-[22px] border border-separator bg-card py-1.5 pr-1.5 pl-4 focus-within:border-purple-soft focus-within:ring-2 focus-within:ring-purple-tint">
+      <div className={cn(FIELD_BOX_CLASS, "flex items-end gap-2 rounded-[22px] py-1.5 pr-1.5 pl-4")}>
         <label htmlFor="ask-chat-input" className="sr-only">
           Ask Ryze
         </label>
@@ -445,7 +470,7 @@ function Composer({
               send();
             }
           }}
-          className="max-h-40 min-h-9 flex-1 resize-none bg-transparent py-2 text-base leading-snug outline-none placeholder:text-muted-foreground sm:text-sm"
+          className={cn(BARE_FIELD_CLASS, "max-h-40 min-h-9 resize-none py-2 text-base leading-snug sm:text-sm")}
         />
         <button
           type="submit"

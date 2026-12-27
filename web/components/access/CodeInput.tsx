@@ -66,9 +66,9 @@ export function CodeInput({
                 <span
                   key={n}
                   className={cn(
-                    "flex h-11 min-w-0 flex-1 items-center justify-center rounded-lg border border-border bg-card font-mono text-base transition-[border-color,background-color,box-shadow] duration-200 ease-glide sm:h-13 sm:text-lg",
+                    "flex h-11 min-w-0 flex-1 items-center justify-center rounded-lg border border-field bg-card font-mono text-base transition-[border-color,background-color,box-shadow] duration-200 ease-glide sm:h-13 sm:text-lg",
                     character && "bg-purple-tint",
-                    isNext && "group-focus-within:border-ring group-focus-within:ring-2 group-focus-within:ring-ring",
+                    isNext && !invalid && "group-focus-within:border-purple-soft group-focus-within:ring-3 group-focus-within:ring-purple-tint",
                     invalid && "border-invalid",
                   )}
                 >
@@ -82,7 +82,7 @@ export function CodeInput({
       </div>
       {/* With every box full there is no next box, so the whole row shows the focus. */}
       {firstEmpty === -1 && (
-        <span className="pointer-events-none absolute -inset-1.5 rounded-[14px] group-focus-within:ring-2 group-focus-within:ring-ring" />
+        <span className="pointer-events-none absolute -inset-1.5 rounded-[14px] group-focus-within:ring-2 group-focus-within:ring-purple-soft" />
       )}
     </div>
   );

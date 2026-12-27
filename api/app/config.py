@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     # Speech-to-text: Deepgram on the hosted demo, local Parakeet otherwise
     stt_engine: Literal["parakeet", "deepgram"] = "parakeet"
 
+    # Reads League of Legends patch notes from Riot's public news pages, once a day
+    patch_notes_enabled: bool = True
+
     discord_webhook_url: str = ""
     google_client_id: str = ""
     google_client_secret: str = ""

@@ -125,16 +125,17 @@ export const PRIORITY_PILLS = {
   low: { label: "Low", background: "--bg", text: "--low-text", border: "--separator" },
 } as const;
 
+/** Whether a task with this status still belongs in a list with these filters. Mirrors GET /tasks. */
+export function staysListed(filters: { view: string; status?: string; open_only?: boolean }, status: string): boolean {
+  if (status === "dismissed") return false;
+  if (filters.status && filters.status !== status) return false;
+  if (filters.view === "ai") return status === "suggested";
+  if (filters.view === "overdue") return status === "scheduled" || status === "in_progress";
+  return !filters.open_only || status !== "completed";
+}
+
 /** The pill a task shows: Overdue wins over its stored status. */
 export function taskStatusPill(task: { status: string; overdue: boolean }) {
   if (task.overdue) return TASK_STATUS_PILLS.overdue;
   return TASK_STATUS_PILLS[task.status as keyof typeof TASK_STATUS_PILLS] ?? TASK_STATUS_PILLS.scheduled;
 }
-
-export const TASK_KIND_COLORS = {
-  message: "--purple",
-  call: "--blue",
-  meeting: "--blue",
-  review: "--purple-strong",
-  note: "--purple-soft",
-} as const;

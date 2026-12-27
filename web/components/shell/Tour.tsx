@@ -56,7 +56,7 @@ const CARDS: Record<TourCards, { icon: LucideIcon; title: string; text: string }
     {
       icon: ListChecks,
       title: "Your action items",
-      text: "To-dos from debriefs. Tick them off as you go.",
+      text: "To-dos from debriefs. Swipe them away as you finish.",
     },
     {
       icon: NotebookPen,

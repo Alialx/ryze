@@ -87,7 +87,7 @@ const EvidenceSchema = z
   })
   .strict()
   .superRefine((evidence, context) => {
-    if (evidence.kind === "source" && evidence.source_id === null) {
+    if (evidence.kind === "source" && evidence.source_id === null && !evidence.citation_id.startsWith("board:")) {
       context.addIssue({ code: "custom", message: "A source record must identify its source" });
     }
     if (evidence.kind === "action_item" && evidence.action_item_id === null) {
@@ -730,6 +730,7 @@ function recordStatement(item: Evidence): string {
     const description = item.text.match(/^Description: (.*)$/m)?.[1];
     return clip(description ? `${item.label}: ${description}` : item.label, 300);
   }
+  if (/^(drawing|board):/.test(item.citation_id)) return clip(item.text.replace(/\n+/g, " · "), 300);
   return clip(item.text, 300);
 }
 

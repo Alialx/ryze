@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { useNoticeNewcomer } from "@/components/drawing/people";
 import { ApiError, api, apiRequest, useMe, type CanvasKind } from "@/lib/api";
-import { anchorOf, applyLive, moveShape, type Canvas, type LiveEvent, type NewShape, type Point, type Shape } from "@/lib/drawing";
+import { anchorOf, applyLive, moveShape, type Canvas, type DrawingChanges, type LiveEvent, type NewShape, type Point, type Shape } from "@/lib/drawing";
 import { followEvents } from "@/lib/uploads";
 
 const ARRIVAL_TAG_MS = 3000;
@@ -214,6 +214,17 @@ export function useCanvas({
     }
   }
 
+  /** Saves a drawing's title and details and shows them straight away. Throws when it can't. */
+  async function saveDetails(changes: DrawingChanges) {
+    if (!id) return;
+    const { version, name, category, observation, takeaway } = await api.updateDetails(id, changes);
+    setCanvas((current) =>
+      current?.id === id && version > current.version
+        ? applyLive(current, { type: "details", version, name, category, observation, takeaway })
+        : current,
+    );
+  }
+
   /** Brings back your own lines and notes. Pictures' files are gone, and others' shapes would become yours. */
   function restore(erased: Shape[]) {
     const mine = erased.filter((s) => s.type !== "image" && s.author_id === me?.user_id);
@@ -253,6 +264,7 @@ export function useCanvas({
     add,
     move,
     erase,
+    saveDetails,
     undo: lastStep >= 0 ? undo : null,
   };
 }

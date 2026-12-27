@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   avatarStack,
   changeBadge,
+  staysListed,
   dueDate,
   groupByDay,
   shortDate,
@@ -61,4 +62,13 @@ test("the schedule groups events by the viewer's day, today first", () => {
 test("due dates show the year only when it is not this year", () => {
   assert.equal(dueDate("2026-12-29", 2026), "Dec 29");
   assert.equal(dueDate("2027-01-01", 2026), "Jan 1, 2027");
+});
+
+test("a swiped task leaves the lists it no longer belongs in", () => {
+  const open = { view: "all", status: "", open_only: true };
+  assert.deepEqual(["scheduled", "in_progress", "completed", "dismissed"].map((s) => staysListed(open, s)), [true, true, false, false]);
+  assert.equal(staysListed({ view: "ai" }, "scheduled"), false, "an approved suggestion");
+  assert.equal(staysListed({ view: "overdue" }, "completed"), false);
+  assert.equal(staysListed({ view: "all", status: "completed" }, "scheduled"), false, "a reopened task");
+  assert.equal(staysListed({ view: "all", open_only: false }, "completed"), true, "opened from a link");
 });

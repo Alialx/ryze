@@ -158,7 +158,7 @@
   {
     "key": "debrief_bot_positioning",
     "source": "debrief_alpha",
-    "text": "In late fights, bot should stay behind support instead of standing level with them.",
+    "text": "In late fights, bot on Kai'Sa should stay behind support instead of standing level with them.",
     "summary": "Late-fight positioning",
     "players": ["bot"],
     "opponent": "alpha",
@@ -171,7 +171,7 @@
   {
     "key": "note_bravo_first_pick",
     "source": "note_bravo",
-    "text": "Team Bravo first-picks their jungler in most games and often leaves strong mid picks open.",
+    "text": "Team Bravo first-picks their jungler in most games, usually Nocturne, and often leaves strong mid picks open.",
     "summary": "Bravo first-picks jungle",
     "players": [],
     "opponent": "bravo",
@@ -236,7 +236,7 @@
   {
     "key": "sheet_bot_engage",
     "source": "sheet_draft",
-    "text": "Our bot lane wins most often with engage supports. Keep that pairing against Team Charlie.",
+    "text": "Our bot lane wins most often with engage supports like Leona. Keep that pairing against Team Charlie.",
     "summary": "Engage supports win more",
     "players": ["bot", "support"],
     "opponent": "charlie",
@@ -249,7 +249,7 @@
   {
     "key": "sheet_top_tanks",
     "source": "sheet_draft",
-    "text": "Team Charlie bans top lane carries first. Prepare two tank picks for Player Top.",
+    "text": "Team Charlie bans top lane carries such as Rumble first. Prepare two tank picks for Player Top.",
     "summary": "Charlie bans top carries",
     "players": ["top"],
     "opponent": "charlie",

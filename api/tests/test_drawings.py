@@ -114,15 +114,20 @@ def test_shapes_are_checked(client: TestClient, monkeypatch: pytest.MonkeyPatch)
         {"id": str(uuid.uuid4()), "type": "pen", "color": "black", "points": [[0, 0], [1, 1]]},
         {"id": str(uuid.uuid4()), "type": "arrow", "color": "blue", "from": [0.1, 0.2], "to": [0.3, 0.4]},
         {"id": str(uuid.uuid4()), "type": "text", "color": "purple", "x": 0.1, "y": 0.1, "text": " Ward here "},
+        circle(color="#f08c3a"),  # from the colour picker
     ]
     for shape in good:
         assert client.post(board, json=shape).status_code == 201, shape
     saved = client.get(board.removesuffix("/shapes")).json()["shapes"]
     assert saved[1]["from"] == [0.1, 0.2] and saved[2]["text"] == "Ward here"
+    assert saved[3]["color"] == "#f08c3a"
     bad = [
         circle(x=1.2),
         circle(r=0),
         circle(color="red"),
+        circle(color="#f08c3a80"),
+        circle(color="#f08c3a;x"),
+        circle(color="#f08c3a\n"),
         circle(color="white"),  # invisible on a white board
         circle(type="square"),
         {**good[0], "id": str(uuid.uuid4()), "points": [[0, 0]] * 401},
@@ -132,7 +137,8 @@ def test_shapes_are_checked(client: TestClient, monkeypatch: pytest.MonkeyPatch)
         assert client.post(board, json=shape).status_code == 422, shape
     vod = f"/drawings/{new_drawing(client)['id']}/shapes"
     assert client.post(vod, json=circle(color="black")).status_code == 422
-    monkeypatch.setattr(drawing, "MAX_SHAPES", 3)
+    assert client.post(vod, json=circle(color="#f08c3a")).status_code == 201
+    monkeypatch.setattr(drawing, "MAX_SHAPES", 4)
     assert client.post(board, json=circle()).status_code == 409
 
 
@@ -268,6 +274,68 @@ def test_removed_members_stop_receiving_changes(client: TestClient, client_as, d
     db_session.commit()
     assert read(0) == {"type": "deleted"}
     assert db_session.scalar(select(m.Board.id).where(m.Board.id == board_id)) == board_id
+
+
+# --- details ---
+
+
+def test_details_are_saved_a_field_at_a_time_and_everyone_reads_them(client: TestClient, client_as) -> None:
+    url = f"/drawings/{new_drawing(client)['id']}"
+    first = client.patch(f"{url}/details", json={"category": "vision", "observation": "  No ward at drake\r\nat 6:00 "})
+    assert first.status_code == 200, first.text
+    second = client.patch(f"{url}/details", json={"takeaway": "Ward a minute early"}).json()
+    assert (second["category"], second["observation"]) == ("vision", "No ward at drake\nat 6:00")
+    assert second["version"] == first.json()["version"] + 1
+    # Saving the same again changes nothing
+    assert client.patch(f"{url}/details", json={"category": "vision"}).json()["version"] == second["version"]
+    player = client_as("player")
+    assert player.get(url).json()["takeaway"] == "Ward a minute early"
+    listed = player.get("/drawings", params={"vod_id": str(VOD)}).json()
+    assert (listed[0]["category"], listed[0]["takeaway"]) == ("vision", "Ward a minute early")
+    titled = client.patch(f"{url}/details", json={"name": "  Late   ward "}).json()
+    assert (titled["name"], titled["category"]) == ("Late ward", "vision")
+    cleared = client.patch(f"{url}/details", json={"category": None, "takeaway": " "}).json()
+    assert (cleared["category"], cleared["takeaway"]) == (None, None)
+    assert cleared["observation"] == "No ward at drake\nat 6:00"
+
+
+def test_the_creator_and_coaches_edit_details(client: TestClient, client_as) -> None:
+    player = client_as("player")
+    coachs = f"/drawings/{new_drawing(client)['id']}/details"
+    players = f"/drawings/{new_drawing(player, seconds=31)['id']}/details"
+    change = {"observation": "Late rotation"}
+    assert player.patch(coachs, json=change).status_code == 403
+    assert client_as("analyst").patch(coachs, json=change).status_code == 403
+    assert player.patch(players, json=change).status_code == 200
+    assert client_as("coach").patch(players, json={"takeaway": "Move first"}).status_code == 200
+
+
+def test_details_are_checked(client: TestClient, db_session: Session) -> None:
+    drawing_id = new_drawing(client)["id"]
+    url = f"/drawings/{drawing_id}/details"
+    for category in m.DRAWING_CATEGORIES:
+        assert client.patch(url, json={"category": category}).status_code == 200, category
+    for bad in ({"category": "laning"}, {"name": "x" * 121}, {"observation": "x" * 1001}, {"takeaway": "x" * 1001}, {"seconds": 3}):
+        assert client.patch(url, json=bad).status_code == 422, bad
+    assert client.patch(f"/boards/{new_board(client)['id']}/details", json={}).status_code == 404
+    other = m.Team(id=uuid.uuid4(), name="Other team")
+    db_session.add(other)
+    db_session.flush()
+    db_session.get(m.VodDrawing, uuid.UUID(drawing_id)).team_id = other.id
+    db_session.commit()
+    assert client.patch(url, json={"category": "macro"}).status_code == 404
+
+
+def test_the_stream_sends_details(client: TestClient, db_session: Session) -> None:
+    drawing_id = uuid.UUID(new_drawing(client)["id"])
+    member = Member(uuid.UUID(user_id(client)), DEV_TEAM_ID, "head_coach", None, "Head coach", None)
+    url = f"/drawings/{drawing_id}"
+    events = follow(
+        drawing_id,
+        drawing.reader(db_session, m.VodDrawing, drawing_id, member),
+        [lambda: client.patch(f"{url}/details", json={"name": " Drake ", "category": "macro"}), lambda: client.delete(url)],
+    )
+    assert events[1] == {"type": "details", "version": 2, "name": "Drake", "category": "macro", "observation": None, "takeaway": None}
 
 
 # --- pasted pictures ---
