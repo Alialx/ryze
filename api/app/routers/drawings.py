@@ -13,7 +13,17 @@ from app.config import get_settings
 from app.db import get_db
 from app.models import Source, VodDrawing
 from app.pipeline import posters
-from app.schemas import CanvasOut, CanvasSummaryOut, DrawingIn, DrawingLabelIn, ShapeIn, ShapeMoveIn, ShapeSavedOut, VodOut
+from app.schemas import (
+    CanvasOut,
+    CanvasSummaryOut,
+    DrawingDetailsIn,
+    DrawingIn,
+    DrawingLabelIn,
+    ShapeIn,
+    ShapeMoveIn,
+    ShapeSavedOut,
+    VodOut,
+)
 from app.services import drawing
 from app.services.storage import steady_url
 
@@ -131,6 +141,13 @@ def rename_drawing(
     drawing_id: uuid.UUID, payload: DrawingLabelIn, member: CurrentMember, db: Session = Depends(get_db)
 ) -> CanvasSummaryOut:
     return drawing.summary_out(drawing.rename(db, VodDrawing, drawing_id, payload.name, member))
+
+
+@router.patch("/drawings/{drawing_id}/details", response_model=CanvasSummaryOut)
+def update_details(
+    drawing_id: uuid.UUID, payload: DrawingDetailsIn, member: CurrentMember, db: Session = Depends(get_db)
+) -> CanvasSummaryOut:
+    return drawing.summary_out(drawing.update_details(db, drawing_id, payload, member))
 
 
 @router.delete("/drawings/{drawing_id}", status_code=204)

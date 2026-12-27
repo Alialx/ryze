@@ -51,6 +51,8 @@ def test_views_filters_and_search(client: TestClient) -> None:
     ]
     assert tasks(client, view="mine")["total"] == 0
     assert tasks(client, status="completed")["total"] == 2
+    still_open = tasks(client, open_only=True)
+    assert still_open["total"] == 8 and all(t["status"] != "completed" for t in still_open["items"])
     assert tasks(client, player_id=str(MID))["total"] == 2
     assert tasks(client, q="player top")["total"] == 2  # matches the player's name
     assert tasks(client, q="drake")["total"] == 1
@@ -77,7 +79,9 @@ def test_coaches_add_approve_dismiss_and_edit(client: TestClient) -> None:
     other = find(tasks(client, view="ai"), "Schedule a 1:1 with Player Top about laning")
     assert client.patch(f"/tasks/{other['id']}", json={"status": "dismissed"}).status_code == 200
     assert tasks(client, view="ai")["total"] == 0
-    assert client.patch(f"/tasks/{other['id']}", json={"status": "scheduled"}).status_code == 404
+    # Undo brings a removed suggestion back as it was
+    assert client.patch(f"/tasks/{other['id']}", json={"status": "suggested"}).status_code == 200
+    assert [t["id"] for t in tasks(client, view="ai")["items"]] == [other["id"]]
 
     edited = client.patch(f"/tasks/{added['id']}", json={"due_date": None, "priority": "low", "text": "Ping"})
     assert edited.json()["priority"] == "low" and edited.json()["due_date"] is None
@@ -95,6 +99,10 @@ def test_players_see_and_tick_only_their_own_tasks(player: TestClient, db_sessio
     assert done.status_code == 200 and done.json()["status"] == "completed"
     assert player.patch(f"/tasks/{own['id']}", json={"priority": "low"}).status_code == 403
     assert player.patch(f"/tasks/{own['id']}", json={"status": "dismissed"}).status_code == 403
+    assert player.patch(f"/tasks/{own['id']}", json={"status": "suggested"}).status_code == 403
+    db_session.get(m.ActionItem, uuid.UUID(own["id"])).status = "dismissed"
+    db_session.commit()
+    assert player.patch(f"/tasks/{own['id']}", json={"status": "scheduled"}).status_code == 404
 
     others = db_session.scalar(
         select(m.ActionItem.id).where(m.ActionItem.team_id == DEV_TEAM_ID, m.ActionItem.player_id == MID)

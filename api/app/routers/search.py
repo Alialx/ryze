@@ -1,4 +1,4 @@
-"""Keyword search behind the Ask Ryze pill: players, opponents, files and insights."""
+"""Keyword search behind the Ask Ryze pill: players, opponents, files, insights, drawings and boards."""
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
@@ -6,9 +6,10 @@ from sqlalchemy.orm import Session
 
 from app.auth import CurrentMember
 from app.db import get_db
-from app.models import Insight, Opponent, Player, Source
+from app.models import Board, Insight, Opponent, Player, Source, VodDrawing
 from app.permissions import can, visible_insights
-from app.schemas import SearchInsightOut, SearchOut, SearchSourceOut
+from app.schemas import SearchBoardOut, SearchDrawingOut, SearchInsightOut, SearchOut, SearchSourceOut
+from app.services.drawing import BOARD_TEXTS, DRAWING_TEXTS, drawing_name
 
 router = APIRouter(tags=["search"])
 
@@ -62,6 +63,20 @@ def search(
         .limit(LIMIT)
     ).all()
 
+    # Every role opens every drawing and board.
+    drawings = db.scalars(
+        select(VodDrawing)
+        .where(VodDrawing.team_id == team, or_(*(column.ilike(pattern) for column in DRAWING_TEXTS)))
+        .order_by(VodDrawing.created_at.desc())
+        .limit(LIMIT)
+    ).all()
+    boards = db.scalars(
+        select(Board)
+        .where(Board.team_id == team, or_(Board.title.ilike(pattern), *(column.ilike(pattern) for column in BOARD_TEXTS)))
+        .order_by(Board.created_at.desc())
+        .limit(LIMIT)
+    ).all()
+
     return SearchOut(
         players=players,
         opponents=opponents,
@@ -77,4 +92,8 @@ def search(
             )
             for i, kind in insights
         ],
+        drawings=[
+            SearchDrawingOut(id=d.id, vod_id=d.source_id, seconds=d.seconds, name=drawing_name(d)) for d in drawings
+        ],
+        boards=[SearchBoardOut(id=b.id, name=b.title) for b in boards],
     )

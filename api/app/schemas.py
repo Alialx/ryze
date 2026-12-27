@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.models import DRAWING_CATEGORIES, ROLES
 from app.services.storage import MAX_PARTS, PART_SIZE
 
 
@@ -134,7 +135,8 @@ Point = tuple[Fraction, Fraction]
 
 class ShapeBase(BaseModel):
     id: uuid.UUID  # made by the browser, so a repeated request adds the shape once
-    color: Literal["purple", "blue", "white", "black"]
+    # One of the quick colours, or any other from the picker
+    color: str = Field(pattern=r"^(purple|blue|white|black|#[0-9a-f]{6})$")
 
 
 class PenShape(ShapeBase):
@@ -210,13 +212,34 @@ class DrawingLabelIn(BaseModel):
     _name = field_validator("name")(_clean_name)
 
 
+class DrawingDetailsIn(BaseModel):
+    """Only the fields sent are changed. Null or blank text empties a field."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, max_length=120)  # shown in the panel as the title
+    category: Literal[DRAWING_CATEGORIES] | None = None
+    observation: str | None = Field(default=None, max_length=1000)
+    takeaway: str | None = Field(default=None, max_length=1000)
+
+    _name = field_validator("name")(_clean_name)
+
+    @field_validator("observation", "takeaway")
+    @classmethod
+    def clean_details(cls, value: str | None) -> str | None:
+        return value.replace("\r\n", "\n").strip() or None if value is not None else None
+
+
+UNTITLED_BOARD = "Untitled board"
+
+
 class BoardIn(BaseModel):
-    name: str = Field(default="Untitled board", max_length=120)
+    name: str = Field(default=UNTITLED_BOARD, max_length=120)
 
     @field_validator("name")
     @classmethod
     def clean_name(cls, value: str) -> str:
-        return _clean_name(value) or "Untitled board"
+        return _clean_name(value) or UNTITLED_BOARD
 
 
 class CanvasPerson(BaseModel):
@@ -236,6 +259,10 @@ class CanvasSummaryOut(BaseModel):
     people: list[CanvasPerson]  # everyone who drew on it
     vod_id: uuid.UUID | None
     seconds: int | None
+    # Drawings only
+    category: str | None = None
+    observation: str | None = None
+    takeaway: str | None = None
 
 
 class CanvasOut(CanvasSummaryOut):
@@ -326,11 +353,25 @@ class SearchInsightOut(BaseModel):
     vod_seconds: int | None
 
 
+class SearchDrawingOut(BaseModel):
+    id: uuid.UUID
+    vod_id: uuid.UUID
+    seconds: int
+    name: str
+
+
+class SearchBoardOut(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
 class SearchOut(BaseModel):
     players: list[PlayerOut]
     opponents: list[OpponentOut]
     sources: list[SearchSourceOut]
     insights: list[SearchInsightOut]
+    drawings: list[SearchDrawingOut]
+    boards: list[SearchBoardOut]
 
 
 class TranscriptOut(BaseModel):
@@ -455,12 +496,12 @@ class TaskIn(BaseModel):
 
 
 class TaskPatchIn(BaseModel):
-    """Only the fields sent are changed. Approving an AI suggestion sets status to scheduled."""
+    """Only the fields sent are changed. Approving an AI suggestion sets status to scheduled; undoing that, suggested."""
 
     text: str | None = Field(default=None, min_length=1, max_length=500)
     player_id: uuid.UUID | None = None
     due_date: date | None = None
-    status: Literal["scheduled", "in_progress", "completed", "dismissed"] | None = None
+    status: TaskStatus | None = None
     priority: TaskPriority | None = None
     kind: TaskKind | None = None
 
@@ -477,7 +518,77 @@ class PatchStatOut(StatOut):
 class SnapshotOut(BaseModel):
     vod_hours: StatOut
     insights_this_week: StatOut
-    patch_changes: PatchStatOut
+    patch_changes: PatchStatOut | None  # none until the first patch has been read
+
+
+class PatchSummaryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    version: str
+    published_at: datetime
+
+
+class PatchListOut(BaseModel):
+    checking: bool  # reading Riot's pages now, so new patches may appear shortly
+    patches: list[PatchSummaryOut]
+
+
+class PatchLineOut(BaseModel):
+    label: str | None
+    before: str | None  # none when the notes describe a change without an old value
+    after: str
+    is_new: bool
+    effect: Literal[1, -1] | None  # helps or hurts the champion; none when the numbers don't say
+
+
+class PatchGroupOut(BaseModel):
+    """One ability, or an item's or champion's own numbers when name is empty."""
+
+    name: str | None
+    image: str | None
+    lines: list[PatchLineOut]
+
+
+PatchDirection = Literal["buff", "nerf", "adjusted"]
+
+
+class PatchChangeOut(BaseModel):
+    name: str
+    image: str | None
+    roles: list[Literal[ROLES]] = []  # where a champion is played, the main position first; empty for items
+    direction: PatchDirection
+    groups: list[PatchGroupOut]
+
+
+class PatchNoteOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    kind: Literal["insight", "drawing"]
+    id: uuid.UUID
+    text: str
+    source_id: uuid.UUID
+    vod_seconds: int | None
+
+
+class PatchImpactOut(BaseModel):
+    champion: str
+    image: str | None
+    direction: PatchDirection
+    opponent_id: uuid.UUID | None  # none when it's about the caller's own team
+    opponent: str | None
+    players: list[str]
+    advice: str
+    note_count: int
+    notes: list[PatchNoteOut]
+
+
+class PatchOut(PatchSummaryOut):
+    url: str
+    champions: list[PatchChangeOut]
+    items: list[PatchChangeOut]
+    skins: list[str]
+    chromas: list[str]
+    impact: list[PatchImpactOut]
 
 
 class HighlightsOut(BaseModel):

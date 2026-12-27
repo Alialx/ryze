@@ -15,14 +15,24 @@ from typing import TypeVar
 from fastapi import HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
 from app.auth import Member
 from app.models import Board, TeamMember, VodDrawing
 from app.permissions import can
 from app.pipeline.progress import ProgressBroker
-from app.schemas import CanvasOut, CanvasPerson, CanvasSummaryOut, ImagePlace, ShapeIn, ShapeMoveIn
+from app.schemas import (
+    UNTITLED_BOARD,
+    CanvasOut,
+    CanvasPerson,
+    CanvasSummaryOut,
+    DrawingDetailsIn,
+    ImagePlace,
+    ShapeIn,
+    ShapeMoveIn,
+)
 from app.services.images import Image, put_image
 from app.services.storage import StorageError, get_storage
 
@@ -31,12 +41,48 @@ MAX_IMAGES = 20  # pasted pictures on one board
 # How often a stream re-reads the database: it catches changes made in another API process,
 # and ends the stream of someone who was removed from the team.
 RECHECK_SECONDS = 15.0
+# The quick colours. Any other is a hex code
 COLORS = {VodDrawing: ("purple", "blue", "white"), Board: ("purple", "blue", "black")}
 
 Canvas = VodDrawing | Board
 C = TypeVar("C", VodDrawing, Board)
 
 broker = ProgressBroker()
+
+
+def _notes_in(model: type[Canvas]):
+    """SQL for the words written on a canvas, or null when there are none."""
+    shape = func.jsonb_array_elements(model.shapes, type_=JSONB).column_valued("shape")
+    return (
+        select(func.string_agg(shape["text"].astext, "\n"))
+        .where(shape["type"].astext == "text")
+        .correlate(model)
+        .scalar_subquery()
+    )
+
+
+# Everything people wrote, for Ask Ryze and search. A category reads as words: "jungle pathing".
+DRAWING_TEXTS = (
+    VodDrawing.label,
+    func.replace(VodDrawing.category, "_", " "),
+    VodDrawing.observation,
+    VodDrawing.takeaway,
+    _notes_in(VodDrawing),
+)
+BOARD_TEXTS = (func.nullif(Board.title, UNTITLED_BOARD), _notes_in(Board))
+
+
+def notes_on(canvas: Canvas) -> list[str]:
+    return [shape["text"] for shape in canvas.shapes if shape["type"] == "text"]
+
+
+def category_name(drawing: VodDrawing) -> str | None:
+    return drawing.category.replace("_", " ").capitalize() if drawing.category else None
+
+
+def drawing_name(drawing: VodDrawing) -> str:
+    category = category_name(drawing)
+    return drawing.label or (f"{category} drawing" if category else "VOD drawing")
 
 
 def get_canvas(db: Session, model: type[C], canvas_id: uuid.UUID, member: Member, *, lock: bool = False) -> C:
@@ -71,6 +117,16 @@ def _summary(canvas: Canvas) -> dict:
         "people": list(people.values()),
         "vod_id": canvas.source_id if isinstance(canvas, VodDrawing) else None,
         "seconds": canvas.seconds if isinstance(canvas, VodDrawing) else None,
+        **(details_of(canvas) if isinstance(canvas, VodDrawing) else {}),
+    }
+
+
+def details_of(canvas: VodDrawing) -> dict:
+    return {
+        "name": canvas.label,
+        "category": canvas.category,
+        "observation": canvas.observation,
+        "takeaway": canvas.takeaway,
     }
 
 
@@ -84,8 +140,8 @@ def canvas_out(canvas: Canvas) -> CanvasOut:
 
 def stored_shape(model: type[Canvas], shape: ShapeIn, member: Member) -> dict:
     """The shape as saved. The author always comes from the sign-in, never from the request."""
-    if shape.color not in COLORS[model]:
-        raise HTTPException(422, f"color must be one of {', '.join(COLORS[model])}")
+    if not shape.color.startswith("#") and shape.color not in COLORS[model]:
+        raise HTTPException(422, f"color must be a hex code or one of {', '.join(COLORS[model])}")
     return {
         **shape.model_dump(mode="json", by_alias=True),
         "author_id": str(member.user_id),
@@ -224,6 +280,19 @@ def rename(db: Session, model: type[C], canvas_id: uuid.UUID, name: str | None, 
     else:
         canvas.label = name
     _save(db, canvas, {"type": "renamed", "name": name})
+    return canvas
+
+
+def update_details(db: Session, drawing_id: uuid.UUID, changes: DrawingDetailsIn, member: Member) -> VodDrawing:
+    """The whole team reads the details; the drawing's creator, coaches and head coaches write them."""
+    canvas = get_canvas(db, VodDrawing, drawing_id, member, lock=True)
+    if canvas.created_by != member.user_id and not can(member, "manage_content"):
+        raise HTTPException(403, "Only its creator or a coach can edit these details")
+    before = details_of(canvas)
+    for name, value in changes.model_dump(exclude_unset=True).items():
+        setattr(canvas, "label" if name == "name" else name, value)
+    if details_of(canvas) != before:
+        _save(db, canvas, {"type": "details", **details_of(canvas)})
     return canvas
 
 

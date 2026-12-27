@@ -20,6 +20,7 @@ from app.routers import (
     invites,
     me,
     opponents,
+    patches,
     players,
     search,
     sources,
@@ -29,6 +30,7 @@ from app.routers import (
     uploads,
     vods,
 )
+from app.services.patch_notes import check_if_due
 from app.services.storage import InvalidPartsError, StorageError
 
 logger = logging.getLogger(__name__)
@@ -44,6 +46,14 @@ def clear_abandoned_uploads() -> None:
         logger.exception("Could not clear abandoned uploads")
 
 
+def check_patch_notes() -> None:
+    try:
+        with open_session() as db:
+            check_if_due(db)
+    except Exception:
+        logger.exception("Could not check for new patch notes")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Background processing doesn't survive a restart: fail what it left unfinished.
@@ -57,6 +67,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             logger.exception("Could not check for interrupted processing")
         # In its own thread, so slow storage doesn't delay the start
         threading.Thread(target=clear_abandoned_uploads, daemon=True).start()
+        threading.Thread(target=check_patch_notes, daemon=True).start()
     yield
     # Files still waiting are failed at the next start, instead of holding up the exit.
     runner.media_jobs.shutdown(wait=False, cancel_futures=True)
@@ -90,6 +101,7 @@ for router in (
     tasks.router,
     drawings.router,
     boards.router,
+    patches.router,
 ):
     app.include_router(router, dependencies=[Depends(current_member)])
 # /me and /teams need a signed-in user; creating a team needs no membership yet, and the

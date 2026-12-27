@@ -54,7 +54,7 @@ def test_analysts_can_search_staff_insights(client_as, db_session: Session) -> N
 
 def test_wildcards_are_taken_literally(client: TestClient) -> None:
     body = client.get("/search", params={"q": "%"}).json()
-    assert body == {"players": [], "opponents": [], "sources": [], "insights": []}
+    assert body == {"players": [], "opponents": [], "sources": [], "insights": [], "drawings": [], "boards": []}
 
 
 def test_players_only_find_approved_team_insights_and_their_files(
@@ -82,10 +82,37 @@ def test_players_only_find_approved_team_insights_and_their_files(
     assert player.get("/search", params={"q": "alpha"}).json()["sources"] == []
 
 
+def test_every_role_finds_drawings_and_boards_by_their_words(
+    client: TestClient, player: TestClient, db_session: Session  # noqa: F811
+) -> None:
+    vod = stable_id("source", "vod_alpha_g2")
+    note = {"id": str(uuid.uuid4()), "type": "text", "color": "purple", "x": 0.5, "y": 0.5, "text": "Quokka [river]"}
+    drawing = m.VodDrawing(
+        id=uuid.uuid4(), team_id=DEV_TEAM_ID, source_id=vod, seconds=30, category="jungle_pathing", shapes=[note]
+    )
+    named = m.Board(id=uuid.uuid4(), team_id=DEV_TEAM_ID, title="Quokka plans", shapes=[])
+    written = m.Board(id=uuid.uuid4(), team_id=DEV_TEAM_ID, title="Untitled board", shapes=[note])
+    empty = m.Board(id=uuid.uuid4(), team_id=DEV_TEAM_ID, title="Untitled board", shapes=[])
+    db_session.add_all([drawing, named, written, empty])
+    db_session.commit()
+    for member in (client, player):
+        body = member.get("/search", params={"q": "quokka"}).json()
+        assert body["drawings"] == [
+            {"id": str(drawing.id), "vod_id": str(vod), "seconds": 30, "name": "Jungle pathing drawing"}
+        ]
+        assert {b["id"] for b in body["boards"]} == {str(named.id), str(written.id)}
+    # Notes are searched as written, without the brackets and quotes they are stored in
+    assert [b["id"] for b in client.get("/search", params={"q": "["}).json()["boards"]] == [str(written.id)]
+    assert client.get("/search", params={"q": "jungle pathing"}).json()["drawings"]
+
+
 def test_search_stays_in_the_team(client: TestClient, db_session: Session) -> None:
     other = uuid.uuid4()
     db_session.add(m.Team(id=other, name="Other"))
     db_session.flush()
     db_session.add(m.Opponent(id=uuid.uuid4(), team_id=other, name="Team Alphabet"))
+    db_session.add(m.Board(id=uuid.uuid4(), team_id=other, title="Alpha plans", shapes=[]))
     db_session.commit()
-    assert [o["name"] for o in client.get("/search", params={"q": "alpha"}).json()["opponents"]] == ["Team Alpha"]
+    body = client.get("/search", params={"q": "alpha"}).json()
+    assert [o["name"] for o in body["opponents"]] == ["Team Alpha"]
+    assert body["boards"] == []

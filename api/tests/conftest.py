@@ -27,6 +27,7 @@ def test_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     root = tmp_path / "storage"
     monkeypatch.setattr(settings, "use_stubs", True)
     monkeypatch.setattr(settings, "stub_stage_seconds", 0)
+    monkeypatch.setattr(settings, "patch_notes_enabled", False)
     monkeypatch.setattr(settings, "storage_backend", "local")
     monkeypatch.setattr(settings, "storage_dir", str(root))
     return root
