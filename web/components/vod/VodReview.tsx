@@ -267,8 +267,13 @@ function Review({
             vodId={vodId}
             activeId={activeId}
             full={full}
-            canDelete={(saved) => manage || (!!me && saved.created_by === me.user_id)}
+            open={canvas.canvas}
+            canManage={(saved) => manage || (!!me && saved.created_by === me.user_id)}
             onOpen={open}
+            onSaveDetails={async (changes) => {
+              await canvas.saveDetails(changes);
+              void refresh();
+            }}
             onDeleted={forget}
           />
           {!full && <Placeholder icon={ListVideo} label="Events" description="Game events in order" />}

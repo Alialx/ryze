@@ -18,6 +18,14 @@ if (!hasSatoshi) {
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // Champion, item and ability pictures in patch notes; mirrored in api/app/services/patch_notes.py
+  images: {
+    minimumCacheTTL: 60 * 60 * 24 * 31, // these pictures never change under the same address
+    remotePatterns: [
+      new URL("https://ddragon.leagueoflegends.com/cdn/**"),
+      new URL("https://cmsassets.rgpub.io/sanity/images/**"),
+    ],
+  },
   // VODs moved to the Whiteboard page; old links still work
   redirects: async () => [{ source: "/app/library/vods", destination: "/app/whiteboard", permanent: false }],
   turbopack: {

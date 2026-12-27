@@ -1,16 +1,19 @@
 "use client";
 
 import { MoreHorizontal } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { DeleteCanvasDialog } from "@/components/drawing/DeleteCanvas";
 import { PeopleStack } from "@/components/drawing/people";
+import { Pill } from "@/components/home/parts";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DrawingDetailsPanel } from "@/components/vod/DrawingDetails";
 import { useDrawings, useRenameCanvas } from "@/lib/api";
-import { videoTime, type CanvasSummary } from "@/lib/drawing";
+import { CATEGORY_LABELS, videoTime, type Canvas, type CanvasSummary, type DrawingChanges } from "@/lib/drawing";
+import { FIELD_CLASS } from "@/lib/fields";
 import { cn } from "@/lib/utils";
 
 /** One saved drawing. Double-click its name, or use the menu, to rename it in place. */
@@ -70,7 +73,7 @@ function NoteRow({
               event.currentTarget.blur();
               requestAnimationFrame(() => row.current?.focus());
             }}
-            className="h-9 min-w-0 flex-1 rounded-[10px] border border-input bg-card px-2.5 outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn(FIELD_CLASS, "h-9 w-auto flex-1")}
           />
         </div>
       ) : (
@@ -88,6 +91,11 @@ function NoteRow({
             <span className="line-clamp-2 break-words">{label}</span>
             {drawing.created_by_name && (
               <span className="block truncate text-xs text-muted-foreground">Started by {drawing.created_by_name}</span>
+            )}
+            {drawing.category && (
+              <Pill colors={{ background: "--brain-light", text: "--purple-strong" }} className="mt-1">
+                {CATEGORY_LABELS[drawing.category]}
+              </Pill>
             )}
           </span>
           <PeopleStack people={drawing.people} />
@@ -112,20 +120,41 @@ function NoteRow({
 export function VodNotes({
   vodId,
   activeId,
+  open,
   full,
-  canDelete,
+  canManage,
   onOpen,
+  onSaveDetails,
   onDeleted,
 }: {
   vodId: string;
   activeId: string | null;
+  /** The active drawing, live, once it has loaded */
+  open: Canvas | null;
   /** In full screen the list fills the panel and scrolls inside it */
   full: boolean;
-  canDelete: (drawing: CanvasSummary) => boolean;
+  /** Whether you may delete a drawing and edit its details */
+  canManage: (drawing: CanvasSummary) => boolean;
   onOpen: (drawing: CanvasSummary) => void;
+  onSaveDetails: (changes: DrawingChanges) => Promise<void>;
   onDeleted: (id: string) => void;
 }) {
   const drawings = useDrawings(vodId);
+  // Kept here by drawing, so playing the video or opening another drawing doesn't lose what you typed.
+  const [drafts, setDrafts] = useState<Record<string, DrawingChanges>>({});
+  const unsaved = Object.values(drafts).some((draft) => Object.keys(draft).length > 0);
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+
+  function deleted(id: string) {
+    setDrafts((current) => ({ ...current, [id]: {} }));
+    onDeleted(id);
+  }
+
   return (
     <section
       aria-labelledby="vod-notes"
@@ -150,14 +179,25 @@ export function VodNotes({
           {drawings.data.map((drawing) => (
             <NoteRow
               key={drawing.id}
-              drawing={drawing}
+              drawing={open?.id === drawing.id ? { ...drawing, name: open.name, category: open.category } : drawing}
               active={drawing.id === activeId}
-              canDelete={canDelete(drawing)}
+              canDelete={canManage(drawing)}
               onOpen={() => onOpen(drawing)}
-              onDeleted={() => onDeleted(drawing.id)}
+              onDeleted={() => deleted(drawing.id)}
             />
           ))}
         </ul>
+      )}
+      {open && (
+        <DrawingDetailsPanel
+          key={open.id}
+          drawing={open}
+          draft={drafts[open.id] ?? {}}
+          canEdit={canManage(open)}
+          className={full ? "max-h-[60%] shrink-0 overflow-y-auto overscroll-contain" : undefined}
+          onDraft={(draft) => setDrafts((current) => ({ ...current, [open.id]: draft }))}
+          onSave={onSaveDetails}
+        />
       )}
     </section>
   );

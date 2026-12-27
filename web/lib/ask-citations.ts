@@ -5,9 +5,19 @@ export interface NumberedCitation {
   citation: Citation;
 }
 
-/** Records read as the same source: a task is itself; notes share their file and, for VODs, the second. */
+/** The drawing a citation points at, from its id: "drawing:<id>". */
+export function drawingId(citation: { citation_id?: string }): string | null {
+  return citation.citation_id?.startsWith("drawing:") ? citation.citation_id.slice("drawing:".length) : null;
+}
+
+/** The blank board a citation points at: "board:<id>". Boards belong to no file. */
+export function boardId(citation: { citation_id?: string }): string | null {
+  return citation.citation_id?.startsWith("board:") ? citation.citation_id.slice("board:".length) : null;
+}
+
+/** Records read as the same source: a task, drawing or board is itself; notes share their file and, for VODs, the second. */
 function sourceKey(citation: Citation): string {
-  if (citation.kind === "action_item" || !citation.source_id) return citation.citation_id;
+  if (citation.kind === "action_item" || drawingId(citation) || !citation.source_id) return citation.citation_id;
   return `${citation.source_id}|${citation.vod_seconds ?? ""}|${citation.label}`;
 }
 

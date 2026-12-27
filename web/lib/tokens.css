@@ -11,8 +11,12 @@
   --white: #ffffff; /* icons and text on --purple and --purple-strong only */
   --text: #111111;
   --muted: #66627c;
+  --text-shimmer-base: var(--faint); /* progress text, with a band of the highlight sweeping across */
+  --text-shimmer-highlight: var(--purple-strong);
   --faint: #75718b; /* small labels and notes, on white cards only */
-  --border: #918daf; /* inputs and outline buttons, where the edge shows the control */
+  --border: #918daf; /* outline buttons and checkboxes, where the edge shows the control */
+  --field-border: #d5d2e6; /* every text box and drop-down */
+  --placeholder: #918ea4; /* hints inside text boxes */
   --separator: #e6e4f3; /* card edges and list dividers */
   --primary: #111111;
   --primary-text: #ffffff;

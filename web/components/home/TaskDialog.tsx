@@ -3,9 +3,10 @@
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
-import { Field, FIELD_CLASS, SelectField } from "@/components/home/parts";
+import { Field } from "@/components/home/parts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select } from "@/components/ui/select";
 import {
   ApiError,
   useAddTask,
@@ -16,7 +17,9 @@ import {
   type TaskKind,
   type TaskPriority,
 } from "@/lib/api";
+import { FIELD_CLASS } from "@/lib/fields";
 import { PRIORITY_PILLS, TASK_STATUS_PILLS } from "@/lib/home";
+import { cn } from "@/lib/utils";
 
 const KIND_LABELS: Record<TaskKind, string> = {
   message: "Message",
@@ -95,52 +98,27 @@ function TaskForm({ task, onDone }: { task?: Task; onDone: () => void }) {
             id={`${id}-text`}
             required
             maxLength={500}
-            className={FIELD_CLASS}
+            className={cn(FIELD_CLASS, "h-10")}
             value={text}
             placeholder="Review two lane trades from G2"
             onChange={(e) => setText(e.target.value)}
           />
         </Field>
         <Field label="Player" htmlFor={`${id}-player`}>
-          <SelectField id={`${id}-player`} value={playerId} onChange={(e) => setPlayerId(e.target.value)}>
-            <option value="">Whole team</option>
-            {players.data?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.ign}
-              </option>
-            ))}
-          </SelectField>
+          <Select id={`${id}-player`} value={playerId} options={[{ value: "", label: "Whole team" }, ...(players.data ?? []).map((p) => ({ value: p.id, label: p.ign }))]} onChange={setPlayerId} />
         </Field>
         <Field label="Due date" htmlFor={`${id}-due`}>
-          <input id={`${id}-due`} type="date" className={FIELD_CLASS} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          <input id={`${id}-due`} type="date" className={cn(FIELD_CLASS, "h-10")} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
         </Field>
         <Field label="Priority" htmlFor={`${id}-priority`}>
-          <SelectField id={`${id}-priority`} value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)}>
-            {Object.entries(PRIORITY_PILLS).map(([value, { label }]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </SelectField>
+          <Select id={`${id}-priority`} value={priority} options={Object.entries(PRIORITY_PILLS).map(([value, { label }]) => ({ value: value as TaskPriority, label }))} onChange={setPriority} />
         </Field>
         <Field label="Type" htmlFor={`${id}-kind`}>
-          <SelectField id={`${id}-kind`} value={kind} onChange={(e) => setKind(e.target.value as TaskKind)}>
-            {Object.entries(KIND_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </SelectField>
+          <Select id={`${id}-kind`} value={kind} options={Object.entries(KIND_LABELS).map(([value, label]) => ({ value: value as TaskKind, label }))} onChange={setKind} />
         </Field>
         {task && task.status !== "suggested" && (
           <Field label="Status" htmlFor={`${id}-status`} className="col-span-2">
-            <SelectField id={`${id}-status`} value={status} onChange={(e) => setStatus(e.target.value as Task["status"])}>
-              {EDITABLE_STATUSES.map((value) => (
-                <option key={value} value={value}>
-                  {TASK_STATUS_PILLS[value].label}
-                </option>
-              ))}
-            </SelectField>
+            <Select id={`${id}-status`} value={status} options={EDITABLE_STATUSES.map((value) => ({ value, label: TASK_STATUS_PILLS[value].label }))} onChange={setStatus} />
           </Field>
         )}
       </div>

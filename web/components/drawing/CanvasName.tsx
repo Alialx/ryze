@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { useRenameCanvas, type CanvasKind } from "@/lib/api";
 import type { Canvas } from "@/lib/drawing";
+import { FIELD_CLASS } from "@/lib/fields";
 import { cn } from "@/lib/utils";
 
 /** A drawing's label or a board's title, saved when you leave the field or press Enter. */
@@ -36,7 +37,9 @@ export function CanvasName({
       }}
       onKeyDown={(event) => event.key === "Enter" && !event.nativeEvent.isComposing && event.currentTarget.blur()}
       className={cn(
-        "min-w-0 rounded-[12px] bg-transparent outline-none placeholder:text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+        // Reads as a heading until it's pointed at or in use
+        FIELD_CLASS,
+        "border-transparent bg-transparent hover:border-field",
         className,
       )}
     />

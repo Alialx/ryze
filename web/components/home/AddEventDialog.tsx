@@ -3,12 +3,15 @@
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
-import { Field, FIELD_CLASS, SelectField } from "@/components/home/parts";
+import { Field } from "@/components/home/parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select } from "@/components/ui/select";
 import { ApiError, localDate, useAddEvent, useOpponents, usePlayers, type EventType } from "@/lib/api";
+import { FIELD_CLASS } from "@/lib/fields";
 import { EVENT_TYPES } from "@/lib/home";
+import { cn } from "@/lib/utils";
 
 /** Adds an event to the team's calendar, by hand until Google Calendar sync exists. */
 export function AddEventDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -67,38 +70,25 @@ export function AddEventDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           </DialogHeader>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Title" htmlFor={`${id}-title`} className="col-span-2">
-              <input id={`${id}-title`} className={FIELD_CLASS} value={title} maxLength={200} placeholder="Weekly sync" onChange={(e) => setTitle(e.target.value)} />
+              <input id={`${id}-title`} className={cn(FIELD_CLASS, "h-10")} value={title} maxLength={200} placeholder="Weekly sync" onChange={(e) => setTitle(e.target.value)} />
             </Field>
             <Field label="Type" htmlFor={`${id}-type`}>
-              <SelectField id={`${id}-type`} value={type} onChange={(e) => setType(e.target.value as EventType)}>
-                {Object.entries(EVENT_TYPES).map(([value, { label }]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </SelectField>
+              <Select id={`${id}-type`} value={type} options={Object.entries(EVENT_TYPES).map(([value, { label }]) => ({ value: value as EventType, label }))} onChange={setType} />
             </Field>
             <Field label="Opponent" htmlFor={`${id}-opponent`}>
-              <SelectField id={`${id}-opponent`} value={opponentId} onChange={(e) => setOpponentId(e.target.value)}>
-                <option value="">None</option>
-                {opponents.data?.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </SelectField>
+              <Select id={`${id}-opponent`} value={opponentId} options={[{ value: "", label: "None" }, ...(opponents.data ?? []).map((o) => ({ value: o.id, label: o.name }))]} onChange={setOpponentId} />
             </Field>
             <Field label="Date" htmlFor={`${id}-day`} className="col-span-2">
-              <input id={`${id}-day`} type="date" required className={FIELD_CLASS} value={day} onChange={(e) => setDay(e.target.value)} />
+              <input id={`${id}-day`} type="date" required className={cn(FIELD_CLASS, "h-10")} value={day} onChange={(e) => setDay(e.target.value)} />
             </Field>
             <Field label="Starts" htmlFor={`${id}-start`}>
-              <input id={`${id}-start`} type="time" required className={FIELD_CLASS} value={start} onChange={(e) => setStart(e.target.value)} />
+              <input id={`${id}-start`} type="time" required className={cn(FIELD_CLASS, "h-10")} value={start} onChange={(e) => setStart(e.target.value)} />
             </Field>
             <Field label="Ends" htmlFor={`${id}-end`}>
-              <input id={`${id}-end`} type="time" required className={FIELD_CLASS} value={end} onChange={(e) => setEnd(e.target.value)} />
+              <input id={`${id}-end`} type="time" required className={cn(FIELD_CLASS, "h-10")} value={end} onChange={(e) => setEnd(e.target.value)} />
             </Field>
             <Field label="Meeting link (optional)" htmlFor={`${id}-url`} className="col-span-2">
-              <input id={`${id}-url`} type="url" className={FIELD_CLASS} value={meetingUrl} placeholder="https://" pattern="https?://.*" onChange={(e) => setMeetingUrl(e.target.value)} />
+              <input id={`${id}-url`} type="url" className={cn(FIELD_CLASS, "h-10")} value={meetingUrl} placeholder="https://" pattern="https?://.*" onChange={(e) => setMeetingUrl(e.target.value)} />
             </Field>
           </div>
           <fieldset className="flex flex-col gap-2">

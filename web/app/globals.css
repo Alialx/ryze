@@ -21,6 +21,8 @@
   --color-text: var(--text);
   --color-primary-hover: var(--primary-hover);
   --color-faint: var(--faint);
+  --color-field: var(--field-border);
+  --color-placeholder: var(--placeholder);
   --color-purple: var(--purple);
   --color-purple-strong: var(--purple-strong);
   --color-purple-soft: var(--purple-soft);

@@ -14,6 +14,7 @@ const controls = [
   "../components/ui/badge.tsx",
   "../components/ui/input.tsx",
   "../components/ui/textarea.tsx",
+  "../lib/fields.ts",
 ].map(read).join("\n");
 
 function colorValue(name) {
@@ -97,10 +98,60 @@ test("solid fills only: no gradients or lime anywhere in the app", () => {
   const files = webSources();
   assert.ok(files.length > 40, "the scan should see the whole app");
   for (const { name, text } of files) {
-    assert.doesNotMatch(text, /gradient\(|bg-gradient|bg-linear|bg-radial|bg-conic|from-\[|ai-gradient/i, name);
+    // Ask Ryze's progress text: the band of light across the letters is drawn with a gradient
+    if (name.endsWith("/arc/text-shimmer/text-shimmer.tsx")) continue;
+    // The drawing colour picker: its area and hue slider have to show every colour
+    if (name.endsWith("/arc/color-picker/color-picker.module.css")) continue;
+    // Masks only fade an edge: they add no colour
+    const painted = text.replace(/mask-image: linear-gradient\([^;]*;/g, "");
+    assert.doesNotMatch(painted, /gradient\(|bg-gradient|bg-linear|bg-radial|bg-conic|from-\[|ai-gradient/i, name);
   }
   assert.doesNotMatch(`${tokens}\n${theme}\n${brief}`, /#d4f04a|lime|AI gradient/i);
   assert.match(card, /bg-card[^"]*text-card-foreground/);
+});
+
+test("shimmering progress text has colours, and is readable in both", () => {
+  // Without these the component falls back to a token Ryze doesn't have, and its text is invisible
+  for (const name of ["base", "highlight"]) {
+    const token = tokens.match(new RegExp(`--text-shimmer-${name}: var\\((--[\\w-]+)\\)`))?.[1];
+    assert.ok(token, name);
+    assert.ok(contrast(colorValue(token), "#ffffff") >= 4.5, name);
+  }
+});
+
+test("soft fields are quiet at rest and light purple in use", () => {
+  const soft = read("../lib/fields.ts").match(/\bFIELD_CLASS =\s*"([^"]+)"/)[1];
+  assert.match(soft, /border-field .*placeholder:text-placeholder/);
+  assert.match(soft, /focus-visible:border-purple-soft focus-visible:ring-3 focus-visible:ring-purple-tint/);
+  const onWhite = (name) => contrast(colorValue(name), "#ffffff");
+  assert.ok(onWhite("--field-border") < onWhite("--border"), "the edge should be softer than other controls'");
+  assert.ok(onWhite("--placeholder") < onWhite("--faint"), "hints should be lighter than labels");
+  assert.ok(onWhite("--placeholder") >= 3, "hints should still be readable");
+  assert.ok(contrast(colorValue("--placeholder"), colorValue("--bg")) >= 3, "and on the page, for a board's title");
+});
+
+test("every text box and drop-down uses the shared field style", () => {
+  const notText = /type="(?:file|range|radio|checkbox)"/;
+  let found = 0;
+  for (const { name, text } of webSources()) {
+    assert.doesNotMatch(text, /<select\b/, `${name} should use the app's own Select`);
+    assert.doesNotMatch(text, /placeholder:text-(?!placeholder)/, `${name} should use the --placeholder hint colour`);
+    // The access code's real field is invisible, under boxes drawn in the same colours
+    if (name.endsWith("/CodeInput.tsx")) continue;
+    // The colour picker's code field has the same look in its own stylesheet
+    if (name.endsWith("/arc/color-picker/color-picker.tsx")) {
+      const styles = read("../components/arc/color-picker/color-picker.module.css");
+      assert.match(styles, /\.field \{ border-color: var\(--field-border\)/);
+      assert.match(styles, /\.field:focus-within \{ border-color: var\(--purple-soft\); box-shadow: 0 0 0 3px var\(--purple-tint\)/);
+      continue;
+    }
+    for (const [tag] of text.matchAll(/<(?:input|textarea|InputPrimitive)\s[\s\S]*?\/>/g)) {
+      if (notText.test(tag)) continue;
+      found += 1;
+      assert.match(tag, /FIELD_CLASS/, `${name}: ${tag.slice(0, 80)}`);
+    }
+  }
+  assert.ok(found >= 12, "the scan should see the app's fields");
 });
 
 test("Home colour pairings meet WCAG AA, and icons 3:1", () => {

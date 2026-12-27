@@ -4,7 +4,10 @@ import test from "node:test";
 
 import {
   applyLive,
+  CATEGORY_LABELS,
+  colorToken,
   COLORS,
+  textOn,
   hitTest,
   moveShape,
   nameTags,
@@ -98,7 +101,13 @@ test("video times read like a clock", () => {
   assert.deepEqual([0, 108.9, 860, 3725].map(videoTime), ["0:00", "1:48", "14:20", "1:02:05"]);
 });
 
-test("colours match the API, with no green or red", () => {
+test("custom colours are drawn as they are, with readable notes", () => {
+  assert.equal(colorToken("#f08c3a", "board"), "#f08c3a");
+  assert.equal(colorToken("purple", "vod"), "var(--purple-soft)");
+  assert.deepEqual(["#ffffff", "#f2c230", "#f08c3a", "#3e3085", "#000000"].map(textOn), ["#000000", "#000000", "#000000", "#ffffff", "#ffffff"]);
+});
+
+test("the quick colours match the API, with no green or red", () => {
   const api = readFileSync(new URL("../../api/app/services/drawing.py", import.meta.url), "utf8");
   for (const [model, surface] of [["VodDrawing", "vod"], ["Board", "board"]]) {
     const list = COLORS[surface].map((c) => `"${c}"`).join(", ");
@@ -166,6 +175,19 @@ test("the eraser takes what it glides over, however fast", () => {
   const sweep = touchedBy([line, picture, note, far], [0.05, 0.5], [0.95, 0.5], 0.01, WIDE, boxes);
   assert.deepEqual(sweep, { marks: ["line", "note"], pictures: ["pic"] });
   assert.deepEqual(touchedBy([line, picture, note], [0.3, 0.3], [0.3, 0.3], 0.01, WIDE, boxes), { marks: [], pictures: [] });
+});
+
+test("live details replace the old ones and keep the shapes", () => {
+  const start = { ...canvas([circle("1", 0.1, 0.1)]), category: "macro", observation: "Old", takeaway: null };
+  const details = { name: "Drake", category: "vision", observation: null, takeaway: "Ward early" };
+  const now = applyLive(start, { type: "details", version: 2, ...details });
+  assert.deepEqual(now, { ...start, version: 2, ...details });
+});
+
+test("categories match the API", () => {
+  const api = readFileSync(new URL("../../api/app/models.py", import.meta.url), "utf8");
+  const list = api.match(/DRAWING_CATEGORIES = \(([^)]*)\)/)[1].match(/[a-z_]+/g);
+  assert.deepEqual(Object.keys(CATEGORY_LABELS), list);
 });
 
 test("a live move changes the shape in place", () => {

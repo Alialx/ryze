@@ -149,6 +149,7 @@ export function UploadDetailsDialog({ file, onSave, onClose }: UploadDetailsDial
                   type="button"
                   variant="outline"
                   size="icon"
+                  className="size-10"
                   aria-label="Add tag"
                   onClick={addTag}
                   disabled={saving || !tagInput.trim() || tags.length >= 20}

@@ -2,6 +2,7 @@
 
 import { Popover } from "@base-ui/react/popover";
 import {
+  FileDiff,
   House,
   Library,
   Lightbulb,
@@ -21,7 +22,7 @@ import { SignOutDialog } from "@/components/shell/SignOutDialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useOpponents, usePlayers } from "@/lib/api";
-import { APP_ROOT, isActivePath } from "@/lib/nav";
+import { APP_ROOT, isActivePath, PATCHES_PATH } from "@/lib/nav";
 import { useMemberRole } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -43,7 +44,7 @@ function useIsWide() {
 function buttonClass(active: boolean) {
   return cn(
     // Slightly smaller on phones, so all the buttons fit across the screen
-    "flex size-9 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ease-glide md:size-10",
+    "flex size-9 shrink-0 items-center justify-center rounded-full transition-colors duration-200 ease-glide max-[359px]:size-8 md:size-10",
     "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none",
     active
       ? "bg-purple text-white"
@@ -223,6 +224,7 @@ function Bar({ pathname }: { pathname: string | null }) {
           items={opponents.data?.map((o) => ({ id: o.id, label: o.name, href: `${APP_ROOT}/opponents/${o.id}` }))}
         />
         <BarLink href={`${APP_ROOT}/whiteboard`} icon={PenTool} label="Whiteboard" pathname={pathname} wide={wide} />
+        <BarLink href={PATCHES_PATH} icon={FileDiff} label="Patch changes" pathname={pathname} wide={wide} />
         {/* Reviewing insights is for staff */}
         {isCoach && <BarLink href={`${APP_ROOT}/insights`} icon={Lightbulb} label="Insights" pathname={pathname} wide={wide} />}
       </div>

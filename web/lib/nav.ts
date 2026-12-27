@@ -1,5 +1,6 @@
 /** Where the signed-in app lives. "/" is the landing page and "/access" the access code screen. */
 export const APP_ROOT = "/app";
+export const PATCHES_PATH = `${APP_ROOT}/patches`;
 export const ACCESS_PATH = "/access";
 
 export const LIBRARY_FOLDERS = [

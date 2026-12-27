@@ -2,39 +2,38 @@
 
 import { Film, Lightbulb } from "lucide-react";
 import Link from "next/link";
+import { lazy, Suspense } from "react";
 
 import { citationHref } from "@/components/shell/AskPanel";
-import { HomeCard, Pill, SectionHeading } from "@/components/home/parts";
+import { HomeCard, SectionHeading } from "@/components/home/parts";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useHomeStats, type Stat } from "@/lib/api";
 import { changeBadge, formatNumber } from "@/lib/home";
-import { APP_ROOT } from "@/lib/nav";
+import { APP_ROOT, PATCHES_PATH } from "@/lib/nav";
 import { useMemberRole } from "@/lib/session";
 
-function StatTile({ label, stat, detail }: { label: string; stat: Stat; detail?: string }) {
-  const badge = changeBadge(stat);
+// Loaded apart from the page, so Home doesn't wait for its animation library
+const MetricCard = lazy(() => import("@/components/arc/metric-card/metric-card").then((module) => ({ default: module.MetricCard })));
+
+function StatCard({ label, stat, context }: { label: string; stat: Stat; context: string }) {
   return (
-    <div className="flex flex-col gap-1 rounded-[20px] bg-card p-4 shadow-card">
-      <div className="flex items-start justify-between gap-2">
-        <p className="font-heading text-4xl font-normal tabular-nums">{formatNumber(stat.value)}</p>
-        <Pill
-          colors={
-            badge.negative
-              ? { background: "--danger-tint", text: "--danger-text" }
-              : { background: "--brain-light", text: "--purple-strong" }
-          }
-        >
-          <span className="sr-only">Change: </span>
-          {badge.text}
-        </Pill>
-      </div>
-      <p className="text-sm">{label}</p>
-      {detail && <p className="text-xs text-muted-foreground">{detail}</p>}
+    <MetricCard label={label} value={stat.value} decimals={Number.isInteger(stat.value) ? 0 : 1} context={context} change={changeBadge(stat).text} />
+  );
+}
+
+const SNAPSHOT_GRID = "grid grid-cols-1 gap-3 sm:grid-cols-3";
+
+function SnapshotSkeleton() {
+  return (
+    <div className={SNAPSHOT_GRID}>
+      {[0, 1, 2].map((n) => (
+        <Skeleton key={n} className="h-36 rounded-[20px] sm:h-[162px]" />
+      ))}
     </div>
   );
 }
 
-/** Three numbers for coaches, each with a change badge against last week. */
+/** Three numbers for coaches, each with a change badge and what it is compared with. */
 export function DashboardSnapshot() {
   const stats = useHomeStats();
   const snapshot = stats.data?.snapshot;
@@ -42,17 +41,28 @@ export function DashboardSnapshot() {
     <section aria-labelledby="snapshot" className="flex flex-col gap-3">
       <SectionHeading id="snapshot">Dashboard snapshot</SectionHeading>
       {!snapshot ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {[0, 1, 2].map((n) => (
-            <Skeleton key={n} className="h-[116px] rounded-[20px]" />
-          ))}
-        </div>
+        <SnapshotSkeleton />
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <StatTile label="VOD hours processed" stat={snapshot.vod_hours} />
-          <StatTile label="Insights captured this week" stat={snapshot.insights_this_week} />
-          <StatTile label="Patch changes" stat={snapshot.patch_changes} />
-        </div>
+        <Suspense fallback={<SnapshotSkeleton />}>
+          <div className={SNAPSHOT_GRID}>
+            <StatCard label="VOD hours processed" stat={snapshot.vod_hours} context={`${formatNumber(snapshot.vod_hours.previous)} a week ago`} />
+            <StatCard
+              label="Insights captured this week"
+              stat={snapshot.insights_this_week}
+              context={`${formatNumber(snapshot.insights_this_week.previous)} the week before`}
+            />
+            <Link
+              href={PATCHES_PATH}
+              className="rounded-[20px] transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <StatCard
+                label="Patch changes"
+                stat={snapshot.patch_changes ?? { value: 0, previous: 0 }}
+                context={snapshot.patch_changes ? `Champions changed in ${snapshot.patch_changes.label}` : "No patch notes yet"}
+              />
+            </Link>
+          </div>
+        </Suspense>
       )}
     </section>
   );

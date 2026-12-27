@@ -13,8 +13,10 @@ import {
 } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 
+import { staysListed } from "@/lib/home";
 import { ACCESS_PATH } from "@/lib/nav";
-import type { Canvas, CanvasSummary, NewShape, Point, Shape } from "@/lib/drawing";
+import type { Canvas, CanvasSummary, DrawingChanges, NewShape, Point, Shape } from "@/lib/drawing";
+import type { Patch, PatchList } from "@/lib/patches";
 import type { InviteRole, MemberRole } from "@/lib/roles";
 import { responseData } from "@/lib/api-response";
 import { authHeaders, getAccessToken, isSessionConfirmed, markSignedOut } from "@/lib/session";
@@ -103,6 +105,9 @@ export interface SearchResults {
   opponents: Opponent[];
   sources: { id: string; kind: string; filename: string; title: string | null }[];
   insights: { id: string; source_id: string; source_kind: string; summary: string; text: string; vod_seconds: number | null }[];
+  // Missing from an API that hasn't been updated yet
+  drawings?: { id: string; vod_id: string; seconds: number; name: string }[];
+  boards?: { id: string; name: string }[];
 }
 
 export interface Citation {
@@ -416,6 +421,8 @@ export interface TaskList {
 export interface TaskFilters {
   view: TaskView;
   status?: TaskStatus | "";
+  /** Leaves out completed tasks */
+  open_only?: boolean;
   player_id?: string;
   q?: string;
   limit?: number;
@@ -430,7 +437,7 @@ export interface NewTask {
 }
 
 export type TaskChanges = Partial<Pick<Task, "text" | "due_date" | "priority" | "kind">> & {
-  status?: Exclude<TaskStatus, "suggested">;
+  status?: TaskStatus;
   player_id?: string | null;
 };
 
@@ -441,7 +448,7 @@ export interface Stat {
 
 export interface HomeStats {
   counts: { due_today: number; open_action_items: number; to_review: number };
-  snapshot: { vod_hours: Stat; insights_this_week: Stat; patch_changes: Stat & { label: string } } | null;
+  snapshot: { vod_hours: Stat; insights_this_week: Stat; patch_changes: (Stat & { label: string }) | null } | null;
   for_you: BriefInsight[] | null;
   highlights: { title: string; date: string; source_id: string; takeaways: string[] } | null;
   latest_vod_id: string | null;
@@ -459,7 +466,7 @@ function startOfToday(): string {
   return start.toISOString();
 }
 
-function query(params: Record<string, string | number | undefined | null>): string {
+function query(params: Record<string, string | number | boolean | undefined | null>): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== null && value !== "") search.set(key, String(value));
@@ -487,6 +494,8 @@ export const api = {
   abortUpload: (sourceId: string) => postJson<Source>("/uploads/abort", { source_id: sourceId }),
   processSource: (sourceId: string) => apiFetch<Source>(`/sources/${sourceId}/process`, { method: "POST" }),
   homeStats: () => apiFetch<HomeStats>(`/stats/home?${query({ today: localDate() })}`),
+  patches: () => apiFetch<PatchList>("/patches"),
+  patch: (version: string) => apiFetch<Patch>(`/patches/${encodeURIComponent(version)}`),
   calendar: () => apiFetch<Calendar>(`/calendar/upcoming?${query({ start: startOfToday(), days: 7 })}`),
   addEvent: (body: NewEvent) => sendJson<CalendarEvent>("POST", "/events", body),
   eventBrief: (id: string) => apiFetch<EventBrief>(`/events/${id}/brief`),
@@ -546,6 +555,9 @@ export const api = {
   removeShape: (kind: CanvasKind, id: string, shapeId: string) =>
     apiFetch<void>(`/${kind}/${id}/shapes/${shapeId}`, { method: "DELETE" }),
   renameCanvas: (kind: CanvasKind, id: string, name: string) => sendJson<CanvasSummary>("PATCH", `/${kind}/${id}`, { name }),
+  /** Only the fields given are changed. */
+  updateDetails: (id: string, changes: DrawingChanges) =>
+    sendJson<CanvasSummary>("PATCH", `/drawings/${id}/details`, changes),
   deleteCanvas: (kind: CanvasKind, id: string) => apiFetch<void>(`/${kind}/${id}`, { method: "DELETE" }),
 };
 
@@ -681,6 +693,19 @@ export function useHomeStats() {
   return useQuery({ queryKey: queryKeys.homeStats, queryFn: api.homeStats });
 }
 
+/** The saved patches. While the API is reading new ones, looks again every few seconds. */
+export function usePatches() {
+  return useQuery({
+    queryKey: ["patches"],
+    queryFn: api.patches,
+    refetchInterval: (state) => (state.state.data?.checking ? 3000 : false),
+  });
+}
+
+export function usePatch(version: string | null) {
+  return useQuery({ queryKey: ["patches", version], queryFn: () => api.patch(version!), enabled: version !== null, staleTime: 5 * 60_000 });
+}
+
 export function useCalendar() {
   return useQuery({ queryKey: queryKeys.calendar, queryFn: api.calendar });
 }
@@ -706,7 +731,30 @@ function useTaskMutation<A>(mutationFn: (args: A) => Promise<unknown>) {
 }
 
 export function useUpdateTask() {
-  return useTaskMutation(({ id, changes }: { id: string; changes: TaskChanges }) => api.updateTask(id, changes));
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: ["update-task"],
+    mutationFn: ({ id, changes }: { id: string; changes: TaskChanges }) => api.updateTask(id, changes),
+    // A swiped task moves straight away. If saving fails, reading the lists again brings it back
+    onMutate: async ({ id, changes: { status } }) => {
+      if (!status) return;
+      await queryClient.cancelQueries({ queryKey: ["tasks"] });
+      for (const [key, list] of queryClient.getQueriesData<TaskList>({ queryKey: ["tasks"] })) {
+        if (!list?.items.some((task) => task.id === id)) continue;
+        const stays = staysListed(key[1] as TaskFilters, status);
+        queryClient.setQueryData<TaskList>(key, {
+          items: stays ? list.items.map((task) => (task.id === id ? { ...task, status, overdue: task.overdue && status !== "completed" } : task)) : list.items.filter((task) => task.id !== id),
+          total: stays ? list.total : list.total - 1,
+        });
+      }
+    },
+    onSettled: () => {
+      // While several are saving, only the last reads the lists again, or swiped tasks would flash back
+      if (queryClient.isMutating({ mutationKey: ["update-task"] }) > 1) return;
+      void queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.homeStats });
+    },
+  });
 }
 
 export function useAddTask() {

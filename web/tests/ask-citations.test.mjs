@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { answerText, numberCitations } from "../lib/ask-citations.ts";
+import { answerText, boardId, drawingId, numberCitations } from "../lib/ask-citations.ts";
 
 const cite = (id, overrides = {}) => ({
   citation_id: `insight:${id}`, kind: "source", label: "Scrim review.md", insight_id: id, action_item_id: null,
@@ -25,6 +25,22 @@ test("different moments of one VOD keep separate numbers", () => {
   const vod = (id, seconds) => cite(id, { source_kind: "vod", vod_seconds: seconds });
 
   assert.deepEqual(numbers([claim("One", [vod("a", 30), vod("b", 95)]), claim("Two", [vod("c", 30)])]), [[1, 2], [1]]);
+});
+
+test("two drawings on one moment keep separate numbers and point at themselves", () => {
+  const drawing = (id) => cite(id, { citation_id: `drawing:${id}`, insight_id: null, source_kind: "vod", vod_seconds: 30 });
+
+  assert.deepEqual(numbers([claim("One", [drawing("a")]), claim("Two", [drawing("b"), drawing("a")])]), [[1], [1, 2]]);
+  assert.equal(drawingId(drawing("a")), "a");
+  assert.equal(drawingId(cite("a")), null);
+  assert.equal(drawingId({}), null);
+});
+
+test("boards belong to no file, so each keeps its own number", () => {
+  const board = (id) => cite(id, { citation_id: `board:${id}`, insight_id: null, source_id: null, source_kind: "board" });
+
+  assert.deepEqual(numbers([claim("One", [board("a"), board("b"), board("a")])]), [[1, 2]]);
+  assert.deepEqual([boardId(board("a")), boardId(cite("a"))], ["a", null]);
 });
 
 test("tasks from the same file keep separate numbers", () => {

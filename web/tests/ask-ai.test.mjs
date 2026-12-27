@@ -298,6 +298,34 @@ test("an AI question claims one AI question, asks the model once, confirms it an
   assert.equal("ai_quota" in api.calls[3].body.answer, false);
 });
 
+test("a drawing is answered as one line and cited at its moment", async () => {
+  const drawing = makeSourceEvidence({
+    citation_id: `drawing:${taskId}`, label: "Drake setup", source_kind: "vod", vod_seconds: 108,
+    text: "Drawing: Drake setup\nObservation: No ward at drake\nCategory: Vision\nVOD: Scrim 4",
+  });
+  const answer = await runAsk("What did we note about vision", "Bearer token", new StubAskAI(), {
+    fetcher: fakeApi({ evidence: [drawing] }).fetcher,
+  });
+
+  assert.equal(answer.claims[0].statement, "Drawing: Drake setup · Observation: No ward at drake · Category: Vision · VOD: Scrim 4");
+  assert.equal(answer.claims[0].citations[0].citation_id, `drawing:${taskId}`);
+  assert.equal(answer.claims[0].citations[0].vod_seconds, 108);
+});
+
+test("a board is cited without a file, but other records still need one", async () => {
+  const board = makeSourceEvidence({
+    citation_id: `board:${taskId}`, label: "Plans", source_id: null, source_kind: "board",
+    text: "Board: Plans\nNotes on the board: Ward river",
+  });
+  const ask = (evidence) =>
+    runAsk("What did we note about river", "Bearer token", new StubAskAI(), { fetcher: fakeApi({ evidence: [evidence] }).fetcher });
+
+  const answer = await ask(board);
+  assert.equal(answer.claims[0].statement, "Board: Plans · Notes on the board: Ward river");
+  assert.equal(answer.claims[0].citations[0].citation_id, `board:${taskId}`);
+  await assert.rejects(ask({ ...board, citation_id: `source:${sourceId}` }), AskAIError);
+});
+
 test("a cached answer for the same evidence is reused without claiming or calling the model", async () => {
   const cached = {
     answer: "Based on the accessible team records:",
