@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models import DRAWING_CATEGORIES, ROLES
 from app.services.storage import MAX_PARTS, PART_SIZE
@@ -399,9 +399,38 @@ class InsightOut(BaseModel):
     created_at: datetime
 
 
+class InsightCardOut(InsightOut):
+    """An insight with the file it came from."""
+
+    source_kind: str
+    source_name: str
+
+
+class InsightPatchIn(BaseModel):
+    """Only the fields sent are changed. Approving sets status to approved; undoing that, suggested."""
+
+    text: str | None = Field(default=None, min_length=1, max_length=2000)
+    summary: str | None = Field(default=None, max_length=200)
+    player_ids: list[uuid.UUID] | None = Field(default=None, max_length=20)
+    opponent_id: uuid.UUID | None = None
+    phase: Literal["draft", "early", "mid", "late"] | None = None
+    topic: (
+        Literal["laning", "vision", "objectives", "teamfight", "rotation", "draft", "communication", "mental"] | None
+    ) = None
+    status: Literal["suggested", "approved"] | None = None
+
+
+class SourceEventOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    starts_at: datetime
+
+
 class SourceDetailOut(SourceOut):
     transcript: TranscriptOut | None = None
     insights: list[InsightOut] = []
+    event: SourceEventOut | None = None
+    linked: list[SourceOut] = []  # other files from the same event that the caller may open
 
 
 # Home: events, tasks and stats

@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { isFinalStage, STAGE_LABELS, type SourceKind } from "@/lib/uploads";
 import { cn } from "@/lib/utils";
 
-const KIND_ICONS: Record<SourceKind, LucideIcon> = {
+export const KIND_ICONS: Record<SourceKind, LucideIcon> = {
   vod: Clapperboard,
   audio: AudioLines,
   pdf: FileText,

@@ -9,17 +9,21 @@ export function SegmentedControl({
   label,
   options,
   defaultValue,
+  value: controlled,
   onValueChange,
   className,
 }: {
   label: string;
   options: readonly { value: string; label: string }[];
-  defaultValue: string;
+  defaultValue?: string;
+  /** Give this instead of defaultValue when the choice is kept elsewhere, such as in the address */
+  value?: string;
   onValueChange?: (value: string) => void;
   className?: string;
 }) {
   const name = useId();
-  const [value, setValue] = useState(defaultValue);
+  const [chosen, setChosen] = useState(defaultValue);
+  const value = controlled ?? chosen;
   const index = options.findIndex((option) => option.value === value);
 
   return (
@@ -42,7 +46,7 @@ export function SegmentedControl({
               value={option.value}
               checked={option.value === value}
               onChange={() => {
-                setValue(option.value);
+                setChosen(option.value);
                 onValueChange?.(option.value);
               }}
               className="sr-only"

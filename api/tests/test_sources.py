@@ -1,8 +1,10 @@
 import json
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models as m
@@ -76,3 +78,50 @@ async def test_the_broker_hands_events_to_listeners() -> None:
     broker.unsubscribe(source_id, queue)
     broker.publish(source_id, {"stage": "embed"})
     assert queue.empty()
+
+
+def test_filters_list_matching_files(client: TestClient) -> None:
+    vod = str(stable_id("source", "vod_alpha_g2"))
+    alpha, bravo = (str(stable_id("opponent", key)) for key in ("alpha", "bravo"))
+
+    def listed(**params) -> set[str]:
+        response = client.get("/sources", params=params)
+        assert response.status_code == 200, response.text
+        return {s["id"] for s in response.json()}
+
+    assert vod in listed(kind=["vod", "note"]) and vod not in listed(kind=["pdf", "note"])
+    assert vod in listed(opponent_id=alpha) and vod not in listed(opponent_id=bravo)
+    assert vod in listed(topic="laning")
+    # Tagged through its insights, not the file itself
+    assert vod in listed(player_id=str(stable_id("player", "bot")))
+    assert vod not in listed(opponent_id=alpha, kind="note")
+    assert client.get("/sources", params={"kind": ["vod", "movie"]}).status_code == 422
+    assert client.get("/sources", params={"topic": "weather"}).status_code == 422
+
+
+def test_a_source_links_the_other_files_of_its_event(client: TestClient, db_session: Session) -> None:
+    first, second = (upload(client, NOTE + word, f"{word.decode().strip()}.md").json()["id"] for word in (b" One", b" Two"))
+    assert client.get(f"/sources/{first}").json()["event"] is None
+    event = m.Event(id=uuid.uuid4(), team_id=stable_id("team", "ryze"), type="scrim",
+                    opponent_id=stable_id("opponent", "alpha"),
+                    starts_at=datetime(2026, 12, 1, 18, tzinfo=UTC), ends_at=datetime(2026, 12, 1, 20, tzinfo=UTC))
+    db_session.add(event)
+    db_session.flush()
+    for source_id in (first, second):
+        db_session.get(m.Source, uuid.UUID(source_id)).event_id = event.id
+    db_session.commit()
+    body = client.get(f"/sources/{first}").json()
+    assert body["event"]["title"] == "Scrim vs Team Alpha"
+    assert [s["id"] for s in body["linked"]] == [second]
+
+
+def test_players_filters_never_reveal_hidden_files_or_cards(
+    client: TestClient, player: TestClient, db_session: Session  # noqa: F811
+) -> None:
+    mine = upload(player, NOTE + b" Mine.", "mine.md").json()["id"]
+    # Its cards are suggestions, which players can't see, so filtering by a card's topic finds nothing
+    topics = db_session.scalars(select(m.Insight.topic).where(m.Insight.source_id == uuid.UUID(mine))).all()
+    assert topics
+    for topic in filter(None, topics):
+        assert player.get("/sources", params={"topic": topic}).json() == []
+    assert {s["id"] for s in player.get("/sources", params={"opponent_id": str(stable_id("opponent", "alpha"))}).json()} <= {mine}

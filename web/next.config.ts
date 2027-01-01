@@ -26,8 +26,14 @@ const nextConfig: NextConfig = {
       new URL("https://cmsassets.rgpub.io/sanity/images/**"),
     ],
   },
-  // VODs moved to the Whiteboard page; old links still work
-  redirects: async () => [{ source: "/app/library/vods", destination: "/app/whiteboard", permanent: false }],
+  // The Whiteboard and Library pages became Media; old links still work, and keep their ?file= or ?tab=
+  redirects: async () =>
+    [
+      { source: "/app/whiteboard/:path*", destination: "/app/media/:path*" },
+      { source: "/app/library/vods", destination: "/app/media" },
+      { source: "/app/library/:folder", destination: "/app/media?tab=files" },
+      { source: "/app/library", destination: "/app/media" },
+    ].map((redirect) => ({ ...redirect, permanent: false })),
   turbopack: {
     resolveAlias: {
       "heading-font": hasSatoshi ? "./app/fonts/satoshi.ts" : "./app/fonts/mona-sans.ts",

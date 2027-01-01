@@ -11,7 +11,7 @@ import { AskPill } from "@/components/shell/AskPill";
 import { Skeleton } from "@/components/ui/skeleton";
 import { localDate, useCalendar, useHomeStats } from "@/lib/api";
 import { EVENT_TYPES, groupByDay, shortDate, startTime } from "@/lib/home";
-import { APP_ROOT } from "@/lib/nav";
+import { fileHref } from "@/lib/nav";
 import { useMemberRole } from "@/lib/session";
 
 /** Key takeaways from the latest debrief. */
@@ -53,7 +53,7 @@ export function HighlightsCard() {
           </ul>
           {staffView && (
             <Link
-              href={`${APP_ROOT}/insights?source=${highlights.source_id}`}
+              href={fileHref(highlights.source_id)}
               className="flex w-fit items-center gap-1.5 text-sm font-medium text-purple-strong underline-offset-4 hover:underline"
             >
               View full recap

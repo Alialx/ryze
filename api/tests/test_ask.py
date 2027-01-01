@@ -523,3 +523,40 @@ def test_saved_turns_are_validated(client: TestClient) -> None:
 
     assert client.post("/ask/chat/turns", json=bad_kind).status_code == 422
     assert client.post("/ask/chat/turns", json=huge).status_code == 413
+
+
+def suggest(client: TestClient, insight_id: uuid.UUID, **extra):
+    body = {"filters": {"keywords": ["zzzz"]}, "insight_id": str(insight_id), "cache_scope": "steps:x", **extra}
+    return client.post("/ask/retrieve", json=body)
+
+
+def test_a_question_about_an_insight_starts_with_it_and_stays_on_its_player(client: TestClient, db_session: Session) -> None:
+    herald = stable_id("insight", "vod_herald_late")
+    support = stable_id("player", "support")
+    db_session.get(m.Insight, herald).player_ids = [support]
+    db_session.commit()
+    body = suggest(client, herald).json()
+    found = [e["citation_id"] for e in body["evidence"]]
+    assert found[0] == f"insight:{herald}" and len(found) == len(set(found)) and 1 < len(found) <= MAX_EVIDENCE
+    assert body["strong"] is True
+    assert body["scope"] == {"player_id": str(support), "opponent_id": None, "file_id": None}
+    for insight_id in (e["insight_id"] for e in body["evidence"] if e["insight_id"]):
+        assert support in db_session.get(m.Insight, uuid.UUID(insight_id)).player_ids
+
+
+def test_a_question_about_a_shared_insight_looks_at_its_opponent(client: TestClient, db_session: Session) -> None:
+    insight = db_session.get(m.Insight, stable_id("insight", "vod_herald_late"))
+    assert len(insight.player_ids) > 1
+    assert suggest(client, insight.id).json()["scope"]["opponent_id"] == str(insight.opponent_id)
+    insight.player_ids, insight.opponent_id = [], None
+    db_session.commit()
+    assert [e["insight_id"] for e in suggest(client, insight.id).json()["evidence"]] == [str(insight.id)]
+
+
+def test_a_question_about_an_insight_needs_access_to_it(
+    client: TestClient, player: TestClient, db_session: Session  # noqa: F811
+) -> None:
+    suggested = stable_id("insight", "vod_herald_late")
+    assert suggest(client, suggested).status_code == 200
+    assert suggest(player, suggested).status_code == 404
+    assert suggest(client, uuid.uuid4()).status_code == 404

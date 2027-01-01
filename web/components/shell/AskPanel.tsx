@@ -17,11 +17,10 @@ import {
   usePlayers,
   useSearch,
   type AskChat,
-  type Citation,
   type SavedAskAnswer,
   type SearchResults,
 } from "@/lib/api";
-import { answerText, boardId, drawingId, isAiWritten, leadLine, numberCitations, type NumberedCitation } from "@/lib/ask-citations";
+import { answerText, citationHref, isAiWritten, leadLine, numberCitations, type NumberedCitation } from "@/lib/ask-citations";
 import { HELP_SUGGESTIONS, planQuestion, progressMessage, type QuestionKind } from "@/lib/ask-question";
 import { APP_ROOT } from "@/lib/nav";
 import { useMemberRole } from "@/lib/session";
@@ -32,8 +31,8 @@ import { cn } from "@/lib/utils";
 const TextShimmer = lazy(() => import("@/components/arc/text-shimmer/text-shimmer"));
 
 interface AskContextValue {
-  /** Opens the chat and asks the question in it. */
-  ask: (question: string) => void;
+  /** Opens the chat and asks the question in it, about one insight card when its id is given. */
+  ask: (question: string, insightId?: string) => void;
   /** Opens the chat without asking anything. */
   openChat: () => void;
   /** A question is being answered; a new one waits until it is done. */
@@ -194,23 +193,7 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-/** Where a citation leads: a VOD opens at its second, with the drawing if it is one; boards open; unlinked tasks open their row. */
-export function citationHref(
-  citation: Pick<Citation, "source_id" | "source_kind" | "vod_seconds"> &
-    Partial<Pick<Citation, "citation_id" | "kind" | "action_item_id">>,
-): string {
-  if (citation.kind === "action_item" && citation.action_item_id && !citation.source_id) {
-    return `${APP_ROOT}#task-${citation.action_item_id}`;
-  }
-  const board = boardId(citation);
-  if (board) return `${APP_ROOT}/whiteboard/boards/${board}`;
-  if (citation.source_kind === "vod" && citation.source_id) {
-    const drawing = drawingId(citation);
-    const time = citation.vod_seconds != null ? `?t=${citation.vod_seconds}${drawing ? `&drawing=${drawing}` : ""}` : "";
-    return `${APP_ROOT}/vods/${citation.source_id}${time}`;
-  }
-  return `${APP_ROOT}/library`;
-}
+export { citationHref };
 
 type FoundDrawing = NonNullable<SearchResults["drawings"]>[number];
 
@@ -296,6 +279,8 @@ interface Turn {
   key: string;
   question: string;
   kind: QuestionKind;
+  /** The insight card it is about, kept so Try again asks the same thing */
+  insightId?: string;
   status: "pending" | "done" | "error";
   answer?: SavedAskAnswer;
   error?: string;
@@ -543,12 +528,12 @@ export function AskProvider({ children }: { children: React.ReactNode }) {
   }, [chatId, queryClient]);
 
   const run = useCallback(
-    async (key: string, question: string, currentChat: string | null) => {
+    async (key: string, question: string, currentChat: string | null, insightId?: string) => {
       setTurns((current) =>
         current.map((turn) => (turn.key === key ? { ...turn, status: "pending", error: undefined } : turn)),
       );
       try {
-        const result = await mutateAsync({ question, chatId: currentChat });
+        const result = await mutateAsync({ question, chatId: currentChat, insightId });
         setChatId(result.chat_id);
         setTurns((current) =>
           current.map((turn) => (turn.key === key ? { ...turn, status: "done", answer: result } : turn)),
@@ -563,7 +548,7 @@ export function AskProvider({ children }: { children: React.ReactNode }) {
   );
 
   const ask = useCallback(
-    (next: string) => {
+    (next: string, insightId?: string) => {
       const question = next.trim();
       setOpen(true);
       // One question at a time: while one is answering, the chat shows it.
@@ -574,9 +559,9 @@ export function AskProvider({ children }: { children: React.ReactNode }) {
         const followUp = turns.length > 0 || currentChat !== null;
         setTurns((current) => [
           ...current,
-          { key, question, kind: planQuestion(question, { followUp }).kind, status: "pending" },
+          { key, question, insightId, kind: insightId ? "ai" : planQuestion(question, { followUp }).kind, status: "pending" },
         ]);
-        await run(key, question, currentChat);
+        await run(key, question, currentChat, insightId);
       })();
     },
     [chatId, isPending, loadChat, run, turns.length],
@@ -638,7 +623,7 @@ export function AskProvider({ children }: { children: React.ReactNode }) {
                       turn={turn}
                       elapsed={turn.status === "pending" ? elapsed : 0}
                       onAsk={ask}
-                      onRetry={() => void run(turn.key, turn.question, chatId)}
+                      onRetry={() => void run(turn.key, turn.question, chatId, turn.insightId)}
                       onNavigate={close}
                     />
                   </li>

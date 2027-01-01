@@ -129,7 +129,7 @@ function Review({
     <div className="flex flex-col gap-5">
       <header className="mt-2 flex items-start gap-2">
         <Link
-          href={`${APP_ROOT}/whiteboard`}
+          href={`${APP_ROOT}/media`}
           aria-label="Back to VODs"
           title="Back to VODs"
           className="-ml-2 flex size-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:size-10"

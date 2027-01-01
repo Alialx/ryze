@@ -80,7 +80,7 @@ export function ForYou() {
       ) : items.length === 0 ? (
         <HomeCard>
           <p className="text-sm text-muted-foreground">
-            Nothing tagged to you yet. <Link href={`${APP_ROOT}/library`} className="text-purple underline-offset-4 hover:underline">Browse the library</Link>
+            Nothing tagged to you yet. <Link href={`${APP_ROOT}/media`} className="text-purple underline-offset-4 hover:underline">Browse your media</Link>
           </p>
         </HomeCard>
       ) : (

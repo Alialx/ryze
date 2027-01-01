@@ -105,7 +105,8 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const answer = await runAsk(payload.data.question, authorization, getAskAI(), { viewAs: request.headers.get(VIEW_AS) }, payload.data.chat_id ?? null);
+    const { question, chat_id: chatId = null, insight_id: insightId = null } = payload.data;
+    const answer = await runAsk(question, authorization, getAskAI(), { viewAs: request.headers.get(VIEW_AS) }, chatId, insightId);
     return Response.json(answer, { headers: NO_STORE });
   } catch (error) {
     logAskFailure(error);

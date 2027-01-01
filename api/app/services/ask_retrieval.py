@@ -17,8 +17,8 @@ from app.models import ActionItem, Board, Event, Insight, Opponent, Player, Sour
 from app.permissions import can, visible_action_items, visible_insights
 from app.services.ask_chat import Scope
 from app.services.drawing import BOARD_TEXTS, DRAWING_TEXTS, category_name, drawing_name, notes_on
+from app.services.folders import FolderSlug, contains, insight_folder_clause, source_folder_clause
 
-FolderSlug = Literal["scrims", "matches", "opponents", "players", "draft", "patch-notes", "vods"]
 RecordType = Literal["insight", "action_item", "source"]
 TaskStatusFilter = Literal["suggested", "scheduled", "in_progress", "completed"]
 DueScope = Literal["overdue", "today", "this_week", "upcoming"]
@@ -72,7 +72,7 @@ class AskFilters(BaseModel):
         return value.strip() or None if value is not None else None
 
     @model_validator(mode="after")
-    def allow_one_library_scope(self) -> "AskFilters":
+    def allow_one_file_scope(self) -> "AskFilters":
         if self.folder and self.file_name:
             raise ValueError("Choose one folder or one file, not both")
         return self
@@ -94,19 +94,6 @@ class Evidence:
     # How well the record matches the question's keywords; 0 when it matched only by scope.
     score: int = 0
 
-    def prompt_item(self) -> dict[str, str]:
-        return {
-            "citation_id": self.citation_id,
-            "kind": self.kind,
-            "label": self.label,
-            "text": self.text[:MAX_EVIDENCE_CHARS],
-        }
-
-
-def _contains(value: str) -> str:
-    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    return f"%{escaped}%"
-
 
 def _source_scope(statement: Select, member: Member) -> Select:
     statement = statement.where(Source.team_id == member.team_id)
@@ -123,52 +110,8 @@ def _watchable_vods(statement: Select, member: Member) -> Select:
     return statement.where(Source.team_id == member.team_id, Source.kind == "vod")
 
 
-def _source_folder_clause(folder: FolderSlug, team_id: uuid.UUID):
-    insight_source = select(Insight.source_id).where(Insight.team_id == team_id)
-    task_source = select(ActionItem.source_id).where(ActionItem.team_id == team_id)
-    if folder in ("scrims", "matches"):
-        event_type = "scrim" if folder == "scrims" else "match"
-        return Source.event_id.in_(select(Event.id).where(Event.team_id == team_id, Event.type == event_type))
-    if folder == "opponents":
-        return or_(
-            Source.event_id.in_(
-                select(Event.id).where(Event.team_id == team_id, Event.opponent_id.is_not(None))
-            ),
-            Source.id.in_(insight_source.where(Insight.opponent_id.is_not(None))),
-            Source.id.in_(task_source.where(ActionItem.opponent_id.is_not(None))),
-        )
-    if folder == "players":
-        return or_(
-            Source.player_id.is_not(None),
-            Source.id.in_(insight_source.where(func.cardinality(Insight.player_ids) > 0)),
-            Source.id.in_(task_source.where(ActionItem.player_id.is_not(None))),
-        )
-    if folder == "draft":
-        return Source.id.in_(
-            insight_source.where(or_(Insight.phase == "draft", Insight.topic == "draft"))
-        )
-    if folder == "patch-notes":
-        patch = _contains("patch")
-        return or_(
-            func.array_to_string(Source.tags, " ").ilike(patch, escape="\\"),
-            Source.filename.ilike(patch, escape="\\"),
-            Source.title.ilike(patch, escape="\\"),
-        )
-    return Source.kind == "vod"
-
-
-def _insight_folder_clause(folder: FolderSlug, team_id: uuid.UUID):
-    if folder == "opponents":
-        return Insight.opponent_id.is_not(None)
-    if folder == "players":
-        return func.cardinality(Insight.player_ids) > 0
-    if folder == "draft":
-        return or_(Insight.phase == "draft", Insight.topic == "draft")
-    return _source_folder_clause(folder, team_id)
-
-
 def _task_folder_clause(folder: FolderSlug, team_id: uuid.UUID):
-    source_clause = _source_folder_clause(folder, team_id)
+    source_clause = source_folder_clause(folder, team_id)
     if folder in ("scrims", "matches"):
         event_type = "scrim" if folder == "scrims" else "match"
         return or_(
@@ -204,7 +147,7 @@ def _matching_terms(columns: Sequence, keywords: list[str]):
     if not keywords:
         return None
     return or_(
-        *(column.ilike(_contains(keyword), escape="\\") for keyword in keywords for column in columns)
+        *(column.ilike(contains(keyword), escape="\\") for keyword in keywords for column in columns)
     )
 
 
@@ -333,7 +276,7 @@ def _latest_file(db: Session, member: Member, filters: AskFilters, resolved: Res
         else None
     )
     if filters.kind_hint == "debrief":
-        debrief = _contains("debrief")
+        debrief = contains("debrief")
         named = statement.where(
             or_(
                 Source.filename.ilike(debrief, escape="\\"),
@@ -370,7 +313,7 @@ def _drawing_folder_clause(folder: FolderSlug, team_id: uuid.UUID):
     if folder == "opponents":
         return Source.event_id.in_(select(Event.id).where(Event.team_id == team_id, Event.opponent_id.is_not(None)))
     if folder in ("scrims", "matches", "vods"):
-        return _source_folder_clause(folder, team_id)
+        return source_folder_clause(folder, team_id)
     return false()  # drawings aren't tagged to players or patch notes
 
 
@@ -537,15 +480,55 @@ def retrieve(db: Session, member: Member, filters: AskFilters) -> list[Evidence]
     return search(db, member, filters).evidence
 
 
-def search(db: Session, member: Member, filters: AskFilters, carry: Scope | None = None) -> RetrievalResult:
+def _about_insight(db: Session, member: Member, insight: Insight) -> Resolved:
+    """Where to look for records related to a card: its player if it names just one, else its opponent."""
+    if len(insight.player_ids) == 1:
+        player = db.scalar(select(Player).where(Player.team_id == member.team_id, Player.id == insight.player_ids[0]))
+        if player:
+            return Resolved(player_id=player.id, player_name=player.ign)
+    if insight.opponent_id:
+        opponent = db.scalar(
+            select(Opponent).where(Opponent.team_id == member.team_id, Opponent.id == insight.opponent_id)
+        )
+        if opponent:
+            return Resolved(opponent_id=opponent.id, opponent_name=opponent.name)
+    return Resolved()
+
+
+def _insight_evidence(insight: Insight, source_kind: str, keywords: list[str]) -> Evidence:
+    label = insight.summary or insight.text[:100]
+    return Evidence(
+        citation_id=f"insight:{insight.id}",
+        kind="source",
+        label=label,
+        text=insight.text,
+        insight_id=insight.id,
+        source_id=insight.source_id,
+        source_kind=source_kind,
+        vod_seconds=insight.vod_seconds,
+        score=_score(f"{label} {insight.text}", keywords),
+    )
+
+
+def search(
+    db: Session, member: Member, filters: AskFilters, carry: Scope | None = None, about: Insight | None = None
+) -> RetrievalResult:
     """Find role-visible evidence for a question, ranked by relevance, at most MAX_EVIDENCE records.
 
     Scope, most specific first: a named file, the latest file of a kind ("last debrief"),
-    a Library folder, then a named player or opponent. Keywords narrow the search when
+    a folder, then a named player or opponent. Keywords narrow the search when
     nothing else does, and rank the records in every case. A follow-up in a chat that names
     none of these carries on with the file, player and opponent of the chat (carry).
+
+    A question about one insight card (about, which the caller has checked the member may see)
+    always returns that card first, then records about its player or opponent.
     """
-    resolved = resolve_names(db, member, filters)
+    if about is not None:
+        filters = AskFilters(keywords=filters.keywords)
+        carry = None
+        resolved = _about_insight(db, member, about)
+    else:
+        resolved = resolve_names(db, member, filters)
     selected_file = _resolve_file(db, member, filters.file_name) if filters.file_name else None
     if filters.file_name and selected_file is None:
         return RetrievalResult([], resolved, False, _fingerprint([]))
@@ -578,9 +561,9 @@ def search(db: Session, member: Member, filters: AskFilters, carry: Scope | None
         if file_id:
             statement = statement.where(Source.id == file_id)
         elif filters.folder:
-            statement = statement.where(_source_folder_clause(filters.folder, member.team_id))
+            statement = statement.where(source_folder_clause(filters.folder, member.team_id))
             if filters.folder in ("opponents", "players", "draft"):
-                statement = statement.where(_insight_folder_clause(filters.folder, member.team_id))
+                statement = statement.where(insight_folder_clause(filters.folder, member.team_id))
         if player_id:
             statement = statement.where(player_id == any_(Insight.player_ids))
         if opponent_id:
@@ -595,23 +578,7 @@ def search(db: Session, member: Member, filters: AskFilters, carry: Scope | None
             ).limit(MAX_RESULTS_PER_TYPE)
         ).all()
         for insight, source_kind, _filename in rows:
-            label = insight.summary or insight.text[:100]
-            candidates.append(
-                (
-                    "insight",
-                    Evidence(
-                        citation_id=f"insight:{insight.id}",
-                        kind="source",
-                        label=label,
-                        text=insight.text,
-                        insight_id=insight.id,
-                        source_id=insight.source_id,
-                        source_kind=source_kind,
-                        vod_seconds=insight.vod_seconds,
-                        score=_score(f"{label} {insight.text}", keywords),
-                    ),
-                )
-            )
+            candidates.append(("insight", _insight_evidence(insight, source_kind, keywords)))
 
         # Drawings are the team's notes too, so they are searched whenever insights are.
         candidates += _drawings(db, member, filters.folder, file_id, resolved, keywords, require_keywords)
@@ -708,7 +675,7 @@ def search(db: Session, member: Member, filters: AskFilters, carry: Scope | None
         if file_id:
             scope_clauses.append(Source.id == file_id)
         elif filters.folder:
-            scope_clauses.append(_source_folder_clause(filters.folder, member.team_id))
+            scope_clauses.append(source_folder_clause(filters.folder, member.team_id))
         if player_id:
             scope_clauses.append(
                 or_(
@@ -804,9 +771,15 @@ def search(db: Session, member: Member, filters: AskFilters, carry: Scope | None
     ranked = sorted(placed, key=lambda pair: (-pair[1][1].score, KIND_ORDER[pair[1][0]], pair[0]))
     evidence: list[Evidence] = []
     sources_with_insights: set[uuid.UUID] = set()
+    if about is not None:
+        source_kind = db.scalar(select(Source.kind).where(Source.id == about.source_id))
+        evidence.append(_insight_evidence(about, source_kind, keywords))
+        sources_with_insights.add(about.source_id)
     for _, (record_kind, item) in ranked:
         if len(evidence) >= MAX_EVIDENCE:
             break
+        if about is not None and item.insight_id == about.id and record_kind == "insight":
+            continue
         # A transcript repeats what its insights already say; keep it only when they are missing.
         if record_kind == "transcript" and item.source_id in sources_with_insights:
             continue
@@ -815,7 +788,8 @@ def search(db: Session, member: Member, filters: AskFilters, carry: Scope | None
         evidence.append(item)
 
     strong = bool(evidence) and (
-        direct_file_scope
+        about is not None
+        or direct_file_scope
         or filters.folder is not None
         or filters.task_status is not None
         or filters.due_scope is not None

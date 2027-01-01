@@ -18,10 +18,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <AskProvider>
           <BubbleBar />
           {/* Room on the left for the bubble bar, or at the bottom on phones, so nothing sits under it */}
-          <div className="mx-auto w-full max-w-[1440px] px-4 pb-28 sm:px-6 md:pr-8 md:pb-12 md:pl-[96px]">
+          {/* A page with data-fill is as tall as the window on wide screens and scrolls inside itself */}
+          <div className="mx-auto w-full max-w-[1440px] px-4 pb-28 sm:px-6 md:pr-8 md:pb-12 md:pl-[96px] lg:has-data-fill:h-dvh lg:has-data-fill:min-h-[40rem] lg:has-data-fill:flex lg:has-data-fill:flex-col lg:has-data-fill:pb-6">
             <ViewAsBar />
             <TopBar />
-            <main>{children}</main>
+            <main className="lg:has-data-fill:min-h-0 lg:has-data-fill:flex-1">{children}</main>
           </div>
           <Tour />
           <DropOverlay />
