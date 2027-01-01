@@ -1,4 +1,5 @@
 import type { Citation, SavedAskAnswer } from "./api.ts";
+import { APP_ROOT, fileHref } from "./nav.ts";
 
 export interface NumberedCitation {
   number: number;
@@ -13,6 +14,25 @@ export function drawingId(citation: { citation_id?: string }): string | null {
 /** The blank board a citation points at: "board:<id>". Boards belong to no file. */
 export function boardId(citation: { citation_id?: string }): string | null {
   return citation.citation_id?.startsWith("board:") ? citation.citation_id.slice("board:".length) : null;
+}
+
+/** Where a citation leads: a VOD opens at its second, with the drawing if it is one; boards open; other files open on the Media page; unlinked tasks open their row. */
+export function citationHref(
+  citation: Pick<Citation, "source_id" | "source_kind" | "vod_seconds"> &
+    Partial<Pick<Citation, "citation_id" | "kind" | "action_item_id">>,
+): string {
+  if (citation.kind === "action_item" && citation.action_item_id && !citation.source_id) {
+    return `${APP_ROOT}#task-${citation.action_item_id}`;
+  }
+  const board = boardId(citation);
+  if (board) return `${APP_ROOT}/media/boards/${board}`;
+  if (!citation.source_id) return `${APP_ROOT}/media`;
+  if (citation.source_kind === "vod") {
+    const drawing = drawingId(citation);
+    const time = citation.vod_seconds != null ? `?t=${citation.vod_seconds}${drawing ? `&drawing=${drawing}` : ""}` : "";
+    return `${APP_ROOT}/vods/${citation.source_id}${time}`;
+  }
+  return fileHref(citation.source_id);
 }
 
 /** Records read as the same source: a task, drawing or board is itself; notes share their file and, for VODs, the second. */

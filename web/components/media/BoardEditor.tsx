@@ -13,7 +13,7 @@ import { DrawingToolbar, ToolButton, ToolDivider, useDrawingTools } from "@/comp
 import { useCanvas } from "@/components/drawing/useCanvas";
 import { useFullscreen } from "@/components/drawing/useFullscreen";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BoardImage } from "@/components/whiteboard/BoardImage";
+import { BoardImage } from "@/components/media/BoardImage";
 import { api, useMe } from "@/lib/api";
 import { pasteContent, prepareImage, readClipboard } from "@/lib/clipboard";
 import { MAX_TEXT, placeImage, toFraction, type Point } from "@/lib/drawing";
@@ -21,7 +21,7 @@ import { APP_ROOT } from "@/lib/nav";
 import { useMemberRole } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-const BOARDS_PATH = `${APP_ROOT}/whiteboard?tab=boards`;
+const BOARDS_PATH = `${APP_ROOT}/media?tab=boards`;
 const ASPECT = 16 / 9;
 
 /** A blank board: the whole team draws on it and sees each other's shapes live. */

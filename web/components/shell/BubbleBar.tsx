@@ -4,10 +4,10 @@ import { Popover } from "@base-ui/react/popover";
 import {
   FileDiff,
   House,
-  Library,
   Lightbulb,
   LogOut,
-  PenTool,
+  Clapperboard,
+  ListOrdered,
   Settings,
   Swords,
   Users,
@@ -93,12 +93,11 @@ interface ListItem {
   icon?: React.ReactNode;
 }
 
-/** Players and Opponents: a small list beside the bar, with a link to see them all. */
+/** Players and Opponents: a small list beside the bar. */
 function BarList({
   icon: Icon,
   label,
   basePath,
-  viewAllHref,
   items,
   isLoading,
   isError,
@@ -108,7 +107,6 @@ function BarList({
   icon: LucideIcon;
   label: string;
   basePath: string;
-  viewAllHref: string;
   items: ListItem[] | undefined;
   isLoading: boolean;
   isError: boolean;
@@ -159,15 +157,6 @@ function BarList({
                 );
               })}
             </ul>
-            <div className="mt-1 border-t border-separator pt-1">
-              <Link
-                href={viewAllHref}
-                onClick={close}
-                className="flex h-10 items-center rounded-[12px] px-3 text-sm text-purple transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
-              >
-                View all
-              </Link>
-            </div>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -195,12 +184,10 @@ function Bar({ pathname }: { pathname: string | null }) {
     >
       <div className="flex md:flex-col md:gap-1">
         <BarLink href={APP_ROOT} icon={House} label="Home" pathname={pathname} wide={wide} />
-        <BarLink href={`${APP_ROOT}/library`} icon={Library} label="Library" pathname={pathname} wide={wide} />
         <BarList
           icon={Users}
           label="Players"
           basePath={`${APP_ROOT}/players`}
-          viewAllHref={`${APP_ROOT}/library/players`}
           pathname={pathname}
           wide={wide}
           isLoading={players.isLoading}
@@ -216,14 +203,14 @@ function Bar({ pathname }: { pathname: string | null }) {
           icon={Swords}
           label="Opponents"
           basePath={`${APP_ROOT}/opponents`}
-          viewAllHref={`${APP_ROOT}/library/opponents`}
           pathname={pathname}
           wide={wide}
           isLoading={opponents.isLoading}
           isError={opponents.isError}
           items={opponents.data?.map((o) => ({ id: o.id, label: o.name, href: `${APP_ROOT}/opponents/${o.id}` }))}
         />
-        <BarLink href={`${APP_ROOT}/whiteboard`} icon={PenTool} label="Whiteboard" pathname={pathname} wide={wide} />
+        <BarLink href={`${APP_ROOT}/drafting`} icon={ListOrdered} label="Drafting" pathname={pathname} wide={wide} />
+        <BarLink href={`${APP_ROOT}/media`} icon={Clapperboard} label="Media" pathname={pathname} wide={wide} />
         <BarLink href={PATCHES_PATH} icon={FileDiff} label="Patch changes" pathname={pathname} wide={wide} />
         {/* Reviewing insights is for staff */}
         {isCoach && <BarLink href={`${APP_ROOT}/insights`} icon={Lightbulb} label="Insights" pathname={pathname} wide={wide} />}

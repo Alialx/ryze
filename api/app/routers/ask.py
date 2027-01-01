@@ -11,10 +11,13 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Response
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import CurrentMember
 from app.db import get_db
+from app.models import Insight
+from app.permissions import visible_insights
 from app.services import ask_chat, ask_usage
 from app.services.ask_chat import Scope
 from app.services.ask_retrieval import MAX_EVIDENCE, MAX_EVIDENCE_CHARS, AskFilters, search
@@ -35,6 +38,8 @@ class AskRetrieveIn(BaseModel):
     # carries on with the chat's, and with history the last few turns come back for the model.
     chat_id: uuid.UUID | None = None
     history: bool = False
+    # The insight card the question is about ("Suggest" on a card): always the first record
+    insight_id: uuid.UUID | None = None
 
 
 class AskEvidenceOut(BaseModel):
@@ -137,7 +142,12 @@ def ask_retrieve(
 ) -> AskRetrieveOut:
     """Evidence the member may see, ranked, with their AI quota and any cached answer, in one call."""
     carry = ask_chat.previous_scope(db, member, payload.chat_id) if payload.chat_id else None
-    result = search(db, member, payload.filters, carry)
+    insight = None
+    if payload.insight_id:
+        insight = db.scalar(visible_insights(select(Insight), member).where(Insight.id == payload.insight_id))
+        if insight is None:
+            raise HTTPException(404, "Insight not found")
+    result = search(db, member, payload.filters, carry, insight)
     history = ask_chat.history(db, member, payload.chat_id) if payload.chat_id and payload.history else []
     # Earlier turns change the answer, so they are part of what a cached answer must match.
     cache_scope = (

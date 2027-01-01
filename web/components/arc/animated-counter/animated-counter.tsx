@@ -47,12 +47,6 @@ function Glyph({ position, digit, base }: { position: MotionValue<number>; digit
   return <motion.span className={styles.glyph} aria-hidden="true" style={{ y, opacity }}>{digit}</motion.span>;
 }
 
-export const digitPresence: Variants = {
-  enter: { width: 0, opacity: 0 },
-  center: { width: "auto", opacity: 1, transition: motionTokens.spring.morph },
-  exit: { width: 0, opacity: 0, transition: motionTokens.spring.morph },
-};
-
 const presence = { initial: { width: 0, opacity: 0 }, animate: { width: "auto", opacity: 1 }, exit: { width: 0, opacity: 0 } };
 
 /** Keep all places moving together through carries, including when a change interrupts a roll. */
@@ -82,46 +76,6 @@ function turn(position: MotionValue<number>, state: Wheel, { digit, direction, r
   state.revealed = true;
 }
 
-// Motion converts visualDuration to angular frequency this way. Solve the zero-bounce spring
-// directly for simulations that also need the continuous count to position labels and carries.
-const frequency = 2 * Math.PI / (motionTokens.spring.roll.visualDuration * 1.2);
-export function advanceRoll(state: { x: number; v: number }, target: number, dt: number) {
-  const delta = state.x - target;
-  const slope = state.v + frequency * delta;
-  const decay = Math.exp(-frequency * dt);
-  state.x = target + (delta + slope * dt) * decay;
-  state.v = (state.v - frequency * slope * dt) * decay;
-}
-
-// Existing simulation loops bind the same glyphs to the geometry they draw each frame.
-const reels = new WeakMap<Element, Wheel & { position: MotionValue<number>; value: number }>();
-
-export function setReelPosition(node: Element | null, value: number) {
-  const position = node && reels.get(node)?.position;
-  if (position && position.get() !== value) position.set(value);
-}
-
-/** Discrete totals from imperative render loops use the same interruptible spring as React counters. */
-export function rollReel(node: Element | null, value: number, place: number, reduced: boolean) {
-  const state = node && reels.get(node);
-  if (!state || (state.value === value && !reduced)) return;
-  const direction = value < state.value ? -1 : 1;
-  state.value = value;
-  turn(state.position, state, { digit: Math.floor(value / 10 ** place) % 10, direction, reduced });
-}
-
-export function DigitReel({ initial, value = initial, base = 10, bind }: { initial: number; value?: number; base?: number; bind?: (node: HTMLSpanElement | null) => void }) {
-  const position = useMotionValue(initial);
-  const state = useRef({ position, value, digit: initial, target: initial, revealed: true });
-  return <span data-reel="" className={styles.reel} ref={node => {
-    if (node) reels.set(node, state.current);
-    bind?.(node);
-  }}>
-    <span className={styles.sizer}>0</span>
-    <DigitFaces position={position} base={base} />
-  </span>;
-}
-
 interface DigitProps {
   digit: number;
   direction: number;
@@ -140,16 +94,6 @@ export function RollingDigit({ digit, direction, reduced, base = 10, armed = fal
     if (!armed) turn(position, wheel.current, { digit, direction, reduced, base, delay, transition });
   }, [armed, base, delay, digit, direction, position, reduced, transition]);
   return <><span className={styles.sizer}>{digit}</span><DigitFaces position={position} base={base} /></>;
-}
-
-/** Inline readouts keep their own typography and formatting, including punctuation and units. */
-export function RollingTextDigits({ text, direction, reduced }: { text: string; direction: number; reduced: boolean }) {
-  const chars = [...text];
-  return chars.map((char, index) => /\d/.test(char)
-    ? <span key={chars.length - index} className={styles.inlineColumn}>
-        <RollingDigit digit={Number(char)} direction={direction} reduced={reduced} />
-      </span>
-    : <span key={`s${chars.length - index}`}>{char}</span>);
 }
 
 function Column(props: DigitProps) {

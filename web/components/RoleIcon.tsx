@@ -44,12 +44,3 @@ export function RoleIcon({
     />
   );
 }
-
-/** A RoleIcon fixed to one role, for props that take an icon component. */
-export function roleIcon(role: Role) {
-  function Icon(props: { className?: string; strokeWidth?: number }) {
-    return <RoleIcon role={role} {...props} />;
-  }
-  Icon.displayName = `RoleIcon(${role})`;
-  return Icon;
-}

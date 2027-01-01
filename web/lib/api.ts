@@ -16,7 +16,9 @@ import { useSyncExternalStore } from "react";
 import { staysListed } from "@/lib/home";
 import { ACCESS_PATH } from "@/lib/nav";
 import type { Canvas, CanvasSummary, DrawingChanges, NewShape, Point, Shape } from "@/lib/drawing";
+import type { ChampionList, Draft, DraftChanges, DraftContext, DraftSummary, NewTeamComp, TeamComp } from "@/lib/drafting";
 import type { Patch, PatchList } from "@/lib/patches";
+import type { InsightPhase, InsightTopic } from "@/lib/insights";
 import type { InviteRole, MemberRole } from "@/lib/roles";
 import { responseData } from "@/lib/api-response";
 import { authHeaders, getAccessToken, isSessionConfirmed, markSignedOut } from "@/lib/session";
@@ -246,7 +248,7 @@ function postJson<T>(path: string, body: unknown): Promise<T> {
   });
 }
 
-async function postAsk(question: string, chatId: string | null): Promise<AskAnswer> {
+async function postAsk(question: string, chatId: string | null, insightId?: string): Promise<AskAnswer> {
   const token = await getAccessToken();
   if (!token && !isSessionConfirmed()) throw new ApiError(401, "POST /api/ask needs a session");
   const response = await fetch("/api/ask", {
@@ -256,7 +258,7 @@ async function postAsk(question: string, chatId: string | null): Promise<AskAnsw
       "Content-Type": "application/json",
       ...authHeaders(token),
     },
-    body: JSON.stringify({ question, chat_id: chatId }),
+    body: JSON.stringify({ question, chat_id: chatId, ...(insightId && { insight_id: insightId }) }),
   });
   if (response.status === 401) {
     markSignedOut();
@@ -333,6 +335,57 @@ export interface Source {
   duration_seconds: number | null;
   player_id: string | null;
   created_at: string;
+}
+
+/** An insight card, as listed with its file. */
+export interface Insight {
+  id: string;
+  source_id: string;
+  text: string;
+  summary: string | null;
+  player_ids: string[];
+  opponent_id: string | null;
+  phase: InsightPhase | null;
+  topic: InsightTopic | null;
+  vod_seconds: number | null;
+  author: "ai" | "human";
+  status: "suggested" | "approved";
+  visibility: "team" | "staff_only";
+  created_at: string;
+}
+
+export interface InsightCard extends Insight {
+  source_kind: SourceKind;
+  source_name: string;
+}
+
+export interface InsightFilters {
+  player_id?: string;
+  opponent_id?: string;
+  source_id?: string;
+  topic?: string;
+  status?: Insight["status"];
+  limit?: number;
+}
+
+export type InsightChanges = Partial<
+  Pick<Insight, "text" | "summary" | "player_ids" | "opponent_id" | "phase" | "topic" | "status">
+>;
+
+export interface SourceFilters {
+  /** Any of these kinds */
+  kind?: SourceKind[];
+  player_id?: string;
+  opponent_id?: string;
+  topic?: string;
+}
+
+export interface SourceDetail extends Source {
+  transcript: { text: string; segments: { start: number; end: number; text: string }[] } | null;
+  insights: Insight[];
+  event: { id: string; title: string; starts_at: string } | null;
+  /** Other files from the same event */
+  linked: Source[];
 }
 
 export interface UploadInit {
@@ -466,10 +519,11 @@ function startOfToday(): string {
   return start.toISOString();
 }
 
-function query(params: Record<string, string | number | boolean | undefined | null>): string {
+function query(params: Record<string, string | number | boolean | string[] | undefined | null>): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null && value !== "") search.set(key, String(value));
+    if (Array.isArray(value)) value.forEach((item) => search.append(key, item));
+    else if (value !== undefined && value !== null && value !== "") search.set(key, String(value));
   }
   return search.toString();
 }
@@ -484,7 +538,8 @@ export const api = {
   storageUsage: () => apiFetch<StorageUsage>("/storage/usage"),
   me: () => apiFetch<Me>("/me"),
   search: (q: string) => apiFetch<SearchResults>(`/search?q=${encodeURIComponent(q)}`),
-  ask: ({ question, chatId }: { question: string; chatId: string | null }) => postAsk(question, chatId),
+  ask: ({ question, chatId, insightId }: { question: string; chatId: string | null; insightId?: string }) =>
+    postAsk(question, chatId, insightId),
   askChat: () => apiFetch<AskChat>("/ask/chat"),
   askStatus: () => getAskStatus(),
   initUpload: (body: { filename: string; size_bytes: number; mime: string; quick_hash: string } & UploadMetadata) =>
@@ -493,6 +548,11 @@ export const api = {
     postJson<Source>("/uploads/complete", { source_id: sourceId, parts, process }),
   abortUpload: (sourceId: string) => postJson<Source>("/uploads/abort", { source_id: sourceId }),
   processSource: (sourceId: string) => apiFetch<Source>(`/sources/${sourceId}/process`, { method: "POST" }),
+  sources: (filters: SourceFilters) => apiFetch<Source[]>(`/sources?${query({ ...filters })}`),
+  source: (id: string) => apiFetch<SourceDetail>(`/sources/${encodeURIComponent(id)}`),
+  insights: (filters: InsightFilters) => apiFetch<InsightCard[]>(`/insights?${query({ ...filters })}`),
+  /** Only the fields given are changed. */
+  updateInsight: (id: string, changes: InsightChanges) => sendJson<InsightCard>("PATCH", `/insights/${id}`, changes),
   homeStats: () => apiFetch<HomeStats>(`/stats/home?${query({ today: localDate() })}`),
   patches: () => apiFetch<PatchList>("/patches"),
   patch: (version: string) => apiFetch<Patch>(`/patches/${encodeURIComponent(version)}`),
@@ -558,6 +618,20 @@ export const api = {
   /** Only the fields given are changed. */
   updateDetails: (id: string, changes: DrawingChanges) =>
     sendJson<CanvasSummary>("PATCH", `/drawings/${id}/details`, changes),
+  champions: () => apiFetch<ChampionList>("/champions"),
+  drafts: () => apiFetch<DraftSummary[]>("/drafts"),
+  draft: (id: string) => apiFetch<Draft>(`/drafts/${encodeURIComponent(id)}`),
+  draftContext: (id: string) => apiFetch<DraftContext>(`/drafts/${encodeURIComponent(id)}/context`),
+  /** A new series, or the next game of the series that after belongs to. */
+  createDraft: (after?: string) => sendJson<Draft>("POST", "/drafts", { after }),
+  /** Only the fields given are changed. version is the one last read. */
+  updateDraft: (id: string, changes: DraftChanges & { version: number }) => sendJson<Draft>("PATCH", `/drafts/${id}`, changes),
+  teamComps: () => apiFetch<TeamComp[]>("/team-comps"),
+  /** Changes the comp with this id, or adds one. */
+  saveTeamComp: ({ id, ...comp }: NewTeamComp & { id?: string }) =>
+    id ? sendJson<TeamComp>("PATCH", `/team-comps/${id}`, comp) : sendJson<TeamComp>("POST", "/team-comps", comp),
+  deleteTeamComp: (id: string) => apiFetch<void>(`/team-comps/${id}`, { method: "DELETE" }),
+  deleteDraft: (id: string) => apiFetch<void>(`/drafts/${id}`, { method: "DELETE" }),
   deleteCanvas: (kind: CanvasKind, id: string) => apiFetch<void>(`/${kind}/${id}`, { method: "DELETE" }),
 };
 
@@ -572,6 +646,9 @@ export const queryKeys = {
   search: (q: string) => ["search", q] as const,
   askStatus: ["ask-status"] as const,
   askChat: ["ask-chat"] as const,
+  sources: (filters: SourceFilters) => ["sources", filters] as const,
+  source: (id: string) => ["source", id] as const,
+  insights: (filters: InsightFilters) => ["insights", filters] as const,
   homeStats: ["home-stats"] as const,
   calendar: ["calendar"] as const,
   eventBrief: (id: string) => ["event-brief", id] as const,
@@ -581,6 +658,10 @@ export const queryKeys = {
   allDrawings: ["drawings"] as const,
   drawings: (vodId: string) => ["drawings", vodId] as const,
   boards: ["boards"] as const,
+  drafts: ["drafts"] as const,
+  teamComps: ["team-comps"] as const,
+  draft: (id: string) => ["draft", id] as const,
+  draftContext: (id: string, opponentId: string | null) => ["draft", id, "context", opponentId] as const,
 };
 
 /**
@@ -618,11 +699,6 @@ export function useOpponents() {
 
 export function useMe() {
   return useQuery({ queryKey: queryKeys.me, queryFn: api.me, staleTime: Infinity });
-}
-
-/** The latest saved chat, loaded once when the panel first opens. */
-export function useAskChat(enabled: boolean) {
-  return useQuery({ queryKey: queryKeys.askChat, queryFn: api.askChat, enabled, staleTime: Infinity, refetchOnWindowFocus: false });
 }
 
 export function useAskStatus(enabled: boolean) {
@@ -687,6 +763,38 @@ export function usePlayer(id: string) {
 export function useOpponent(id: string) {
   const query = useOpponents();
   return { ...query, data: query.data?.find((o) => o.id === id) };
+}
+
+export function useSources(filters: SourceFilters) {
+  return useQuery({ queryKey: queryKeys.sources(filters), queryFn: () => api.sources(filters), placeholderData: keepPreviousData });
+}
+
+/** One file with its transcript and cards, or nothing without an id. A 404 or a bad id is final: the caller may not open it. */
+export function useSource(id: string) {
+  return useQuery({
+    queryKey: queryKeys.source(id),
+    queryFn: () => api.source(id),
+    enabled: !!id,
+    retry: (failures, error) => !(error instanceof ApiError && [404, 422].includes(error.status)) && failures < 1,
+  });
+}
+
+export function useInsights(filters: InsightFilters) {
+  return useQuery({ queryKey: queryKeys.insights(filters), queryFn: () => api.insights(filters) });
+}
+
+/** Cards show in lists, file details, search, briefs and Home's counts, so a change refreshes them all. */
+export function useUpdateInsight() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, changes }: { id: string; changes: InsightChanges }) => api.updateInsight(id, changes),
+    onSettled: () =>
+      Promise.all(
+        ["insights", "sources", "source", "search", "event-brief", "home-stats", "patches"].map((key) =>
+          queryClient.invalidateQueries({ queryKey: [key] }),
+        ),
+      ),
+  });
 }
 
 export function useHomeStats() {
@@ -840,3 +948,58 @@ export function useDeleteCanvas(kind: CanvasKind) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [kind] }),
   });
 }
+
+/** Every champion, from the list saved in the API. */
+export function useChampions() {
+  return useQuery({ queryKey: ["champions"], queryFn: api.champions, staleTime: Infinity });
+}
+
+export function useDrafts() {
+  return useQuery({ queryKey: queryKeys.drafts, queryFn: api.drafts });
+}
+
+/** One draft, read again now and then so the team sees a coach's changes. A 404 or a bad id is final. */
+export function useDraft(id: string) {
+  return useQuery({
+    queryKey: queryKeys.draft(id),
+    queryFn: () => api.draft(id),
+    refetchInterval: CANVAS_LIST_MS,
+    retry: (failures, error) => !(error instanceof ApiError && [404, 422].includes(error.status)) && failures < 1,
+  });
+}
+
+/** What saved drafts, notes and the newest patch say about each champion. */
+export function useDraftContext(id: string, opponentId: string | null) {
+  return useQuery({ queryKey: queryKeys.draftContext(id, opponentId), queryFn: () => api.draftContext(id) });
+}
+
+export function useCreateDraft() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (after?: string) => api.createDraft(after),
+    onSuccess: (draft) => {
+      queryClient.setQueryData(queryKeys.draft(draft.id), draft);
+      return queryClient.invalidateQueries({ queryKey: queryKeys.drafts });
+    },
+  });
+}
+
+export function useDeleteDraft() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.deleteDraft,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.drafts }),
+  });
+}
+
+export function useTeamComps() {
+  return useQuery({ queryKey: queryKeys.teamComps, queryFn: api.teamComps });
+}
+
+function useTeamCompChange<Variables>(mutationFn: (variables: Variables) => Promise<unknown>) {
+  const queryClient = useQueryClient();
+  return useMutation({ mutationFn, onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.teamComps }) });
+}
+
+export const useSaveTeamComp = () => useTeamCompChange(api.saveTeamComp);
+export const useDeleteTeamComp = () => useTeamCompChange(api.deleteTeamComp);

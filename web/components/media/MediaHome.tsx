@@ -3,7 +3,6 @@
 import { Plus, Presentation } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
 import { toast } from "sonner";
 
 import { PeopleStack } from "@/components/drawing/people";
@@ -11,16 +10,21 @@ import { Card, Placeholder } from "@/components/Placeholder";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
-import { VodTiles } from "@/components/whiteboard/VodTiles";
-import { ApiError, localDate, useBoards, useCreateBoard } from "@/lib/api";
+import { FileList } from "@/components/media/FileList";
+import { FilePanel } from "@/components/media/FilePanel";
+import { VodTiles } from "@/components/media/VodTiles";
+import { ApiError, localDate, useBoards, useCreateBoard, useSource } from "@/lib/api";
 import type { CanvasSummary } from "@/lib/drawing";
 import { shortDate } from "@/lib/home";
 import { APP_ROOT } from "@/lib/nav";
+import { cn } from "@/lib/utils";
 
 const TABS = [
   { value: "vods", label: "VODs" },
   { value: "boards", label: "Boards" },
-];
+  { value: "audio", label: "Audio" },
+  { value: "files", label: "Files" },
+] as const;
 
 function LoadError({ what }: { what: string }) {
   return (
@@ -33,7 +37,7 @@ function LoadError({ what }: { what: string }) {
 function BoardCard({ board }: { board: CanvasSummary }) {
   return (
     <Link
-      href={`${APP_ROOT}/whiteboard/boards/${board.id}`}
+      href={`${APP_ROOT}/media/boards/${board.id}`}
       className="flex h-full flex-col justify-between gap-6 rounded-card border border-separator bg-card p-5 shadow-card transition-colors hover:border-purple-soft focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
     >
       <span className="font-heading text-lg break-words">{board.name}</span>
@@ -53,7 +57,7 @@ function Boards() {
   const router = useRouter();
   const newBoard = () =>
     create.mutate(undefined, {
-      onSuccess: (board) => router.push(`${APP_ROOT}/whiteboard/boards/${board.id}`),
+      onSuccess: (board) => router.push(`${APP_ROOT}/media/boards/${board.id}`),
       onError: (error) =>
         toast(error instanceof ApiError && error.detail ? error.detail : "Ryze couldn't make a board. Try again."),
     });
@@ -84,13 +88,39 @@ function Boards() {
   );
 }
 
-/** Two tabs: the VODs to draw on, and blank boards. ?tab=boards opens the second. */
-export function WhiteboardHome() {
-  const [tab, setTab] = useState(useSearchParams().get("tab") === "boards" ? "boards" : "vods");
+/**
+ * Everything the team has saved, in four tabs. ?tab= opens one; ?file= opens a file's details,
+ * in the tab its kind belongs to when no tab is named.
+ */
+export function MediaHome() {
+  const params = useSearchParams();
+  const file = params.get("file");
+  const named = params.get("tab");
+  const opened = useSource(named ? "" : (file ?? ""));
+  const tab = TABS.find(({ value }) => value === named)?.value ?? (!file ? "vods" : opened.data?.kind === "audio" ? "audio" : "files");
+
   return (
     <div className="flex flex-col gap-6">
-      <SegmentedControl label="Whiteboard" options={TABS} defaultValue={tab} onValueChange={setTab} className="w-full sm:max-w-sm" />
-      {tab === "vods" ? <VodTiles /> : <Boards />}
+      <SegmentedControl
+        label="Media"
+        options={TABS}
+        value={tab}
+        // Kept in the address, without loading the page again, so links and the back button work
+        onValueChange={(next) => window.history.pushState(null, "", `?tab=${next}`)}
+        className="w-full sm:max-w-lg"
+      />
+      {opened.isLoading ? (
+        <Skeleton className="h-64 rounded-card" />
+      ) : tab === "vods" ? (
+        <VodTiles />
+      ) : tab === "boards" ? (
+        <Boards />
+      ) : (
+        <div className={cn("grid grid-cols-1 gap-4 lg:gap-6", file && "xl:grid-cols-[1fr_400px]")}>
+          <FileList key={tab} tab={tab} />
+          {file && <FilePanel key={file} id={file} tab={tab} />}
+        </div>
+      )}
     </div>
   );
 }

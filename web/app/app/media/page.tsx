@@ -2,14 +2,14 @@ import { Suspense } from "react";
 
 import { PageHeader } from "@/components/Placeholder";
 import { Skeleton } from "@/components/ui/skeleton";
-import { WhiteboardHome } from "@/components/whiteboard/WhiteboardHome";
+import { MediaHome } from "@/components/media/MediaHome";
 
-export default function WhiteboardPage() {
+export default function MediaPage() {
   return (
     <>
-      <PageHeader title="Whiteboard" description="All your team's VODs, and blank boards to draw on together" />
+      <PageHeader title="Media" description="Your team's VODs, boards, debrief audio and files" />
       <Suspense fallback={<Skeleton className="h-64 rounded-card" />}>
-        <WhiteboardHome />
+        <MediaHome />
       </Suspense>
     </>
   );

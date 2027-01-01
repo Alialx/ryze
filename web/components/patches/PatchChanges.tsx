@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useId, useState } from "react";
 
 import { Pill } from "@/components/home/parts";
+import { GameIcon } from "@/components/GameIcon";
 import { Card, PageHeader, Placeholder } from "@/components/Placeholder";
 import { RoleIcon, ROLE_LABELS } from "@/components/RoleIcon";
 import { citationHref } from "@/components/shell/AskPanel";
@@ -40,28 +41,6 @@ const DIRECTIONS = [
 
 const longDate = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-
-/** A champion, item or ability picture. Its first letter shows when there is none or it doesn't load. */
-function GameIcon({ src, name, size, className }: { src: string | null; name: string; size: number; className?: string }) {
-  const [broken, setBroken] = useState(false);
-  return (
-    <span
-      aria-hidden
-      style={{ width: size, height: size }}
-      className={cn(
-        "flex shrink-0 items-center justify-center overflow-hidden rounded-[12px] bg-brain-light text-sm font-medium text-purple-strong",
-        className,
-      )}
-    >
-      {src && !broken ? (
-        // Enlarged to crop out the dark frame painted into the artwork
-        <Image src={src} alt="" width={size} height={size} className="size-full scale-[1.17] object-cover" onError={() => setBroken(true)} />
-      ) : (
-        name.charAt(0)
-      )}
-    </span>
-  );
-}
 
 /** The main position with its name, then icons for the others, in the corner of the picture. */
 function Lanes({ roles }: { roles: Role[] }) {

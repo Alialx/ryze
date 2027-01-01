@@ -1,13 +1,20 @@
-import { ClipboardList, Lightbulb } from "lucide-react";
 import { Suspense } from "react";
 
 import { OpponentTitle } from "@/components/EntityTitle";
-import { Card, PageHeader, Placeholder } from "@/components/Placeholder";
+import { OpponentView } from "@/components/opponents/OpponentView";
+import { PageHeader } from "@/components/Placeholder";
 import { Skeleton } from "@/components/ui/skeleton";
 
-async function Title({ params }: { params: Promise<{ id: string }> }) {
+type Params = Promise<{ id: string }>;
+
+async function Title({ params }: { params: Params }) {
   const { id } = await params;
   return <OpponentTitle id={id} />;
+}
+
+async function View({ params }: { params: Params }) {
+  const { id } = await params;
+  return <OpponentView key={id} id={id} />;
 }
 
 export default function OpponentPage({ params }: PageProps<"/app/opponents/[id]">) {
@@ -21,19 +28,9 @@ export default function OpponentPage({ params }: PageProps<"/app/opponents/[id]"
         }
         description="Everything the staff has saved about this opponent"
       />
-      <div className="grid grid-cols-1 gap-4 lg:gap-6 xl:grid-cols-[1fr_360px]">
-        <Card title="Saved insights">
-          <Placeholder
-            icon={Lightbulb}
-            label="Insights"
-            description="Notes, VOD moments and draft data about this opponent appear here"
-            className="min-h-96"
-          />
-        </Card>
-        <Card title="Prep brief">
-          <Placeholder icon={ClipboardList} label="Summary" description="What to read before playing them" className="min-h-60" />
-        </Card>
-      </div>
+      <Suspense fallback={<Skeleton className="h-96 rounded-card" />}>
+        <View params={params} />
+      </Suspense>
     </>
   );
 }

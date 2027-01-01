@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.models import ActionItem, AskTurn, Player, Source, TeamMember
+from app.models import ActionItem, AskTurn, Source, TeamMember
 from tests.conftest import DEV_TEAM_ID
 from tests.test_pipeline import upload
 

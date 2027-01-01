@@ -98,8 +98,8 @@ function fakeAi(draft = null, { countsTowardLimit = true, error = null } = {}) {
     ai: {
       countsTowardLimit,
       getStatus: async () => ({ mode: "openrouter", models: [], requests_today: null, checked_at: "" }),
-      answer: async (question, evidence, history = []) => {
-        asked.push({ question, evidence, history });
+      answer: async (question, evidence, history = [], nextSteps = false) => {
+        asked.push({ question, evidence, history, nextSteps });
         if (error) throw error;
         return {
           draft: draft ?? {
@@ -547,15 +547,18 @@ test("a fabricated citation is rejected even in a part of the answer that would 
 });
 
 test("the model is asked for a short paragraph, and for a suggestion only when the question needs one", async () => {
-  const { client, calls } = fakeClient([validDraft, validDraft]);
+  const { client, calls } = fakeClient([validDraft, validDraft, validDraft]);
   const service = createAskAI({ USE_STUBS: "false", OPENROUTER_API_KEY: "k" }, () => client);
   await service.answer("Summarise our ward notes", [makeSourceEvidence()]);
   await service.answer("Why do we lose river?", [makeSourceEvidence()]);
+  await service.answer("What should we do?", [makeSourceEvidence()], [], true);
 
-  const [summary, why] = calls.map(({ request }) => request.chatRequest.messages[0].content);
+  const [summary, why, steps] = calls.map(({ request }) => request.chatRequest.messages[0].content);
   assert.match(summary, /one short paragraph of 1 to 5 sentences/);
   assert.match(summary, /Never add facts, reasons, advice or interpretation/);
   assert.match(why, /one suggestion of your own/);
+  assert.match(steps, /up to three practical next steps/);
+  assert.doesNotMatch(steps, /one suggestion of your own/);
 });
 
 test("retrieval authorization failures are not silently replaced", async () => {
@@ -852,4 +855,26 @@ test("the model gets earlier turns only when there are some", async () => {
   assert.equal("earlier_turns" in first, false);
   assert.deepEqual(second.earlier_turns, earlier);
   assert.match(calls[1].request.chatRequest.messages[0].content, /earlier_turns/);
+});
+
+test("Suggest sends the card's id, always asks the model, and wants next steps", async () => {
+  const insightId = "3b0f8a52-7d0e-4c55-9a51-0c4f1a2b3c4d";
+  const { calls, fetcher } = fakeApi();
+  const { ai, asked } = fakeAi();
+  // "today" and the quotes would otherwise make this a task search in a named file
+  const question = 'What about this insight: "Tasks due today" slipped';
+  await runAsk(question, "Bearer token", ai, { fetcher }, null, insightId);
+  const { body } = calls.find((call) => call.path === "/ask/retrieve");
+  assert.equal(body.insight_id, insightId);
+  assert.equal(body.filters.due_scope, null);
+  assert.equal(body.filters.file_name, null);
+  assert.deepEqual(body.filters.record_types, ["insight", "action_item", "source"]);
+  assert.match(body.cache_scope, /^steps:/);
+  assert.equal(asked[0].nextSteps, true);
+  assert.equal(calls.find((call) => call.path === "/ask/chat/turns").body.kind, "ai");
+
+  const plain = fakeApi();
+  await runAsk("Why do we lose river?", "Bearer token", ai, { fetcher: plain.fetcher });
+  assert.equal("insight_id" in plain.calls.find((call) => call.path === "/ask/retrieve").body, false);
+  assert.equal(asked[1].nextSteps, false);
 });

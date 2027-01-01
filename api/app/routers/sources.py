@@ -9,16 +9,17 @@ from collections.abc import AsyncIterator
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.auth import CurrentMember, Member
 from app.db import get_db
-from app.models import SOURCE_KINDS, SOURCE_STATUSES, Insight, Source, Transcript
+from app.models import SOURCE_KINDS, SOURCE_STATUSES, TOPICS, Event, Insight, Opponent, Source, Transcript
 from app.permissions import can, visible_insights
 from app.pipeline.progress import broker
 from app.pipeline.runner import progress_event, start_pipeline
-from app.schemas import SourceDetailOut, SourceOut
+from app.routers.events import event_title
+from app.schemas import SourceDetailOut, SourceEventOut, SourceOut
 from app.services.storage import get_storage
 
 router = APIRouter(prefix="/sources", tags=["sources"])
@@ -27,6 +28,7 @@ router = APIRouter(prefix="/sources", tags=["sources"])
 FINAL_STATUSES = ("ready", "stored", "failed")
 # How often a stream re-reads the database in case an event was missed.
 RECHECK_SECONDS = 3.0
+LINKED_LIMIT = 5
 
 
 def visible_sources(member: Member):
@@ -47,23 +49,41 @@ def get_visible_source(db: Session, source_id: uuid.UUID, member: Member) -> Sou
 @router.get("", response_model=list[SourceOut])
 def list_sources(
     member: CurrentMember,
-    kind: str | None = Query(None),
+    kind: list[str] | None = Query(None),
     status: str | None = Query(None),
     player_id: uuid.UUID | None = None,
+    opponent_id: uuid.UUID | None = None,
+    topic: str | None = Query(None),
     limit: int = Query(100, ge=1, le=500),
     db: Session = Depends(get_db),
 ) -> list[Source]:
-    if kind is not None and kind not in SOURCE_KINDS:
+    if not set(kind or ()) <= set(SOURCE_KINDS):
         raise HTTPException(422, f"kind must be one of {', '.join(SOURCE_KINDS)}")
     if status is not None and status not in SOURCE_STATUSES:
         raise HTTPException(422, f"status must be one of {', '.join(SOURCE_STATUSES)}")
+    if topic is not None and topic not in TOPICS:
+        raise HTTPException(422, f"topic must be one of {', '.join(TOPICS)}")
+
+    def with_insight(clause):
+        """Files with an insight that matches, counting only insights the caller may see."""
+        return Source.id.in_(visible_insights(select(Insight.source_id), member).where(clause))
+
     statement = visible_sources(member)
     if kind:
-        statement = statement.where(Source.kind == kind)
+        statement = statement.where(Source.kind.in_(kind))
     if status:
         statement = statement.where(Source.status == status)
     if player_id:
-        statement = statement.where(Source.player_id == player_id)
+        statement = statement.where(
+            or_(Source.player_id == player_id, with_insight(Insight.player_ids.contains([player_id])))
+        )
+    if opponent_id:
+        against = select(Event.id).where(Event.team_id == member.team_id, Event.opponent_id == opponent_id)
+        statement = statement.where(
+            or_(Source.event_id.in_(against), with_insight(Insight.opponent_id == opponent_id))
+        )
+    if topic:
+        statement = statement.where(with_insight(Insight.topic == topic))
     return list(db.scalars(statement.order_by(Source.created_at.desc()).limit(limit)))
 
 
@@ -79,6 +99,24 @@ def get_source(source_id: uuid.UUID, member: CurrentMember, db: Session = Depend
     detail = SourceDetailOut.model_validate(source)
     detail.transcript = transcript
     detail.insights = list(insights)
+    event = source.event_id and db.scalar(
+        select(Event).where(Event.id == source.event_id, Event.team_id == member.team_id)
+    )
+    if event:
+        opponent = event.opponent_id and db.scalar(
+            select(Opponent).where(Opponent.id == event.opponent_id, Opponent.team_id == member.team_id)
+        )
+        detail.event = SourceEventOut(
+            id=event.id, title=event_title(event, opponent or None), starts_at=event.starts_at
+        )
+        detail.linked = list(
+            db.scalars(
+                visible_sources(member)
+                .where(Source.event_id == event.id, Source.id != source.id)
+                .order_by(Source.created_at.desc())
+                .limit(LINKED_LIMIT)
+            )
+        )
     return detail
 
 

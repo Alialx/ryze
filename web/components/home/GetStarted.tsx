@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardList, Film, Lightbulb, ListChecks, Mic, PenTool, Repeat2, Square, Upload, type LucideIcon } from "lucide-react";
+import { Clapperboard, ClipboardList, Film, Lightbulb, ListChecks, Mic, Repeat2, Square, Upload, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,7 +11,7 @@ import { formatDuration, useRecorder } from "@/components/home/useRecorder";
 import { useAsk } from "@/components/shell/AskPanel";
 import { useUploads } from "@/components/shell/UploadProvider";
 import { useHomeStats } from "@/lib/api";
-import { APP_ROOT } from "@/lib/nav";
+import { APP_ROOT, fileHref } from "@/lib/nav";
 import { useMemberRole } from "@/lib/session";
 
 interface Action {
@@ -78,15 +78,15 @@ export function GetStarted() {
       icon: Repeat2,
       tile: TILES.blue,
       ...(debrief
-        ? { href: `${APP_ROOT}/insights?source=${debrief}` }
+        ? { href: fileHref(debrief) }
         : { onClick: () => toast("Record or upload a debrief first") }),
     },
     {
-      title: "Whiteboard",
-      subtitle: "VODs and blank boards",
-      icon: PenTool,
+      title: "Media",
+      subtitle: "VODs, boards, audio and files",
+      icon: Clapperboard,
       tile: TILES.light,
-      href: `${APP_ROOT}/whiteboard`,
+      href: `${APP_ROOT}/media`,
     },
   ];
 
@@ -103,7 +103,7 @@ export function GetStarted() {
     subtitle: "View your team's games",
     icon: Film,
     tile: TILES.light,
-    href: `${APP_ROOT}/whiteboard`,
+    href: `${APP_ROOT}/media`,
   };
 
   // Analysts read everything staff see, and upload audio, images and notes.

@@ -35,7 +35,8 @@ The demo must show one complete loop: drop a file, watch it become insight cards
 - Review queue: AI cards shown as suggestions until a coach approves them
 - Ask Ryze: question box with cited answers that open the source or seek the VOD
 - VOD review screen: player, phase tabs, timeline with markers, events list, notes panel
-- Home dashboard, Library, Player and Opponent pages
+- Home dashboard, Media, Player and Opponent pages
+- Drafting: champion pools, priority picks and target bans, a 20-turn draft board with suggestions from the team's own records, and a game plan, by series
 - Public landing page with the AsciiBrain hero animation
 - Access codes: anonymous sign-in plus a shared code; each distinct account creates its own pre-seeded team
 - Head coach, coach, analyst and player roles, role-specific invite links, and upload limits on the hosted demo
@@ -109,7 +110,7 @@ Colour on Home, element by element:
 | --- | --- |
 | Greeting subtitle | `--purple` text on the page |
 | Up next card | `--purple-strong` fill, white text; ASCII wave in `--purple-soft`, `--blue-tint` and `--brain-light`; Meeting brief button: `--purple-strong` fill, white border and text; Join now or Record now: white with `--purple-strong` text |
-| Get started tiles | Upload media `--purple` with a white icon; Add action item `--purple-strong` with a white icon; Recap `--blue-tint` with a `--purple-strong` icon; Whiteboard `--brain-light` with a `--purple` icon |
+| Get started tiles | Upload media `--purple` with a white icon; Add action item `--purple-strong` with a white icon; Recap `--blue-tint` with a `--purple-strong` icon; Media `--brain-light` with a `--purple` icon |
 | Drawings | Purple (`--purple` on boards, `--purple-soft` on VODs), `--blue`, and black on boards or white on VODs are the quick colours; the picker gives any other, saved as a hex code. Notes are solid chips, black or white text on a custom colour, otherwise: `--purple-tint` or `--blue-tint` with `--purple-strong` text, black with white text, or white with black text. Name tags are white with a `--purple-soft` edge and `--purple-strong` text |
 | Snapshot tiles | `MetricCard`: white with no border; the label and change badge above, the number (its digits roll up when it comes into view, still with reduced motion), then what it is compared with; change badge `--brain-light` with `--purple-strong` text, or danger tint with danger text when negative |
 | Swipe actions | Done, Approve and Reopen `--purple` with white; Remove `--purple-strong` with white; Started and Not started a light grey with black |
@@ -128,7 +129,7 @@ Event types, as a 3px solid left bar in the schedule. The type is always written
 | 1:1 | `--purple-soft` (#9AA0F8) |
 | Weekly sync | `--blue-soft` (#9BCAF8) |
 
-VOD review screen: light, like the rest of the app. The header has a back arrow to the Whiteboard page's VODs, the VOD's name, the date it was uploaded and its tags as `--brain-light` pills. GRID timeline markers are pale lavender (`--purple-tint`) with a `--purple-soft` edge and note markers are purple (`--purple`). Keep green and red exclusively for win/loss information.
+VOD review screen: light, like the rest of the app. The header has a back arrow to the Media page's VODs, the VOD's name, the date it was uploaded and its tags as `--brain-light` pills. GRID timeline markers are pale lavender (`--purple-tint`) with a `--purple-soft` edge and note markers are purple (`--purple`). Keep green and red exclusively for win/loss information.
 
 ### Shapes and spacing
 
@@ -141,13 +142,13 @@ VOD review screen: light, like the rest of the app. The header has a back arrow 
 
 ### Layout
 
-- Bubble bar (`BubbleBar`): a floating vertical pill on the left, vertically centred, 16px from the edge; white, hairline border, soft shadow, fully rounded. Icon-only 40px round buttons (36px on phones, 32px on the narrowest, so they all fit): Home, Library, Players, Opponents, Whiteboard (also active on a VOD's page), Patch changes, Insights, then after a gap Settings and Sign out. Active is a `--purple` circle with a white icon; hover is `--brain-light` with a `--purple-strong` icon. Every button has a tooltip, an aria-label and a focus ring
-- Players and Opponents open a popover beside the bar listing them (with lane icons for players), with View all, which opens the matching Library folder. The player role does not see Settings or Insights
+- Bubble bar (`BubbleBar`): a floating vertical pill on the left, vertically centred, 16px from the edge; white, hairline border, soft shadow, fully rounded. Icon-only 40px round buttons (36px on phones, 32px on the narrowest, so they all fit): Home, Players, Opponents, Drafting, Media (also active on a VOD's page), Patch changes, Insights, then after a gap Settings and Sign out. Active is a `--purple` circle with a white icon; hover is `--brain-light` with a `--purple-strong` icon. Every button has a tooltip, an aria-label and a focus ring
+- Players and Opponents open a popover beside the bar listing them (with lane icons for players). The player role does not see Settings or Insights
 - Below 768px the bubble bar is a floating horizontal pill at the bottom of the screen, centred, 16px up; its tooltips and popovers open upwards. Pages leave room at the bottom so nothing sits under it
 - Header, inside the page on the same background with no border: the horizontal logo (28px) linking to `/app`, the Ask Ryze pill in the centre (up to 560px), then notifications and the avatar menu (picture, display name, server-assigned role, team and sign out; no role switch). Below 768px the logo and icons share the first row and the pill takes a full-width row under them. On Home the header is only the logo and the actions: its Ask Ryze pill sits in the right column
 - Ask Ryze pill (`AskPill`) is the single entry point for asking and searching: "Ask Ryze or search notes, files and players", a mic button and an info button; Ctrl K or ⌘K focuses it, with no hint shown. The Open chat button is a separate round button to the right of the pill, on every page, and opens the chat without asking anything. The info button's tooltip reads "Status and privacy"; its popover (Model status) refreshes when opened or on demand. Every member sees "Question limit for demo" (AI questions left today) and a data privacy note; head coaches and coaches also see "Models", one small pill per model with its plain name (for example Gemma 4 31b, Nemotron 3.5 super vl), and "Requests made" with the team's OpenRouter key today. It shows no spending details. Empty and focused, the pill suggests questions; while typing, its first row asks Ryze and a Results section lists matching players, opponents, files and insights. Answers open in `AskPanel`, a slide-over from the right
 - Ask Ryze pill details: the dropdown is a white card under the pill. Empty: "Try asking" with three suggested question chips built from the team's data (the next opponent, a player's action items or, for players, their own, and the last debrief), with fixed examples while data loads. Typing: "Ask Ryze: <question>" first and selected, with a hint under it saying how it will be answered ("Instant answer from your tasks", "AI answer from your latest debrief · uses 1 AI question", or a nudge to add a player, opponent, file or topic); while an answer is in progress it reads "Ryze is still answering" and opens that answer. Then Results (up to 5 each of players, opponents, files, insights, drawings and boards, labelled by type); arrow keys move, Enter chooses, Escape clears then closes. The mic is disabled until voice input exists
-- AskPanel is a chat that slides in from the right over a dimmed page: about 40% of the screen (420–760px), full width on phones, with straight corners. Header: Ask Ryze and close. Type: questions, answers and other reading text are 14px Inter with one line height; labels ("Try asking", "Matching in your team"), the note, the sources link and suggestion chips are 12px, with labels and the note in `--faint`; the title (16px) and the empty chat's heading (20px) are Satoshi. When focused, the chat box has a `--purple-soft` outline with a `--purple-tint` glow: with the other text boxes, the exception to 3:1 focus outlines, as the cursor (or a purple arrow on drop-downs) also shows it is active. Each question is a right-aligned bubble with Ryze's answer below it: while loading, a skeleton with progress text that shimmers (`TextShimmer`: a `--purple-strong` band sweeping over `--faint`, still with reduced motion) ("Finding team records", then "Writing the answer" for AI questions, and a note that free models can be slow after 15 seconds); then the answer, with a small number at the top right of each sentence's end for each source or action item it cites (hover shows the label, click opens it; a source cited twice keeps its number; an "{n} sources" link at the end of the response opens the numbered list; VOD citations show the timestamp and open the VOD there). AI answers are one short muted paragraph of 1 to 5 sentences in plain, friendly English, with no lead line or headings, the direct answer first, and at most 2 citations beside each point; they state facts from the records, with at most one closing suggestion, worded as one, when the question asks for advice, an explanation or a comparison. Record answers are plain text under a short lead line. Under every response is a small muted note, "Ryze can make mistakes. Check important info", beside a copy button that copies the answer's text without its sources. Where an answer came from is not shown, and the AI questions left today are in the pill's info popover. Errors offer Try again. When there isn't enough detail, the answer suggests questions and lists up to four matching players, opponents, files or insights. The chat box sits at the bottom: it grows with the text, Enter sends, Shift Enter adds a line, its placeholder is "Ask Ryze" and there is no text under it. An empty chat shows "Try asking" with the team-based suggestions. One question is answered at a time. Each member has one continuous chat: opening it shows their latest saved turns. There is no New chat button or list of past chats in the demo
+- AskPanel is a chat that slides in from the right over a dimmed page: about 40% of the screen (420–760px), full width on phones, with straight corners. Header: Ask Ryze and close. Type: questions, answers and other reading text are 14px Inter with one line height; labels ("Try asking", "Matching in your team"), the note, the sources link and suggestion chips are 12px, with labels and the note in `--faint`; the title (16px) and the empty chat's heading (20px) are Satoshi. When focused, the chat box has a `--purple-soft` outline with a `--purple-tint` glow: with the other text boxes, the exception to 3:1 focus outlines, as the cursor (or a purple arrow on drop-downs) also shows it is active. Each question is a right-aligned bubble with Ryze's answer below it: while loading, a skeleton with progress text that shimmers (`TextShimmer`: a `--purple-strong` band sweeping over `--faint`, still with reduced motion) ("Finding team records", then "Writing the answer" for AI questions, and a note that free models can be slow after 15 seconds); then the answer, with a small number at the top right of each sentence's end for each source or action item it cites (hover shows the label, click opens it; a source cited twice keeps its number; an "{n} sources" link at the end of the response opens the numbered list; VOD citations show the timestamp and open the VOD there). AI answers are one short muted paragraph of 1 to 5 sentences in plain, friendly English, with no lead line or headings, the direct answer first, and at most 2 citations beside each point; they state facts from the records, with at most one closing suggestion, worded as one, when the question asks for advice, an explanation or a comparison. Suggest on an insight card gets up to three next steps instead. Record answers are plain text under a short lead line. Under every response is a small muted note, "Ryze can make mistakes. Check important info", beside a copy button that copies the answer's text without its sources. Where an answer came from is not shown, and the AI questions left today are in the pill's info popover. Errors offer Try again. When there isn't enough detail, the answer suggests questions and lists up to four matching players, opponents, files or insights. The chat box sits at the bottom: it grows with the text, Enter sends, Shift Enter adds a line, its placeholder is "Ask Ryze" and there is no text under it. An empty chat shows "Try asking" with the team-based suggestions. One question is answered at a time. Each member has one continuous chat: opening it shows their latest saved turns. There is no New chat button or list of past chats in the demo
 - A slim "Ask Ryze" tab on the right edge of every app page (tablet and up) opens the chat; the pill and the Home Ask Ryze card ask into the same chat
 - Content sits beside the bubble bar (96px left padding from 768px up), up to 1440px wide and centred. Each page starts with its own heading block; Home greets by time of day ("Good morning", "Good afternoon" or "Good evening", then "Coach" or the player's name), with a `--purple` subtitle of real counts: "{n} due today · {n} open action items · {n} to review", leaving out any part that is 0
 - Home layout: two columns from 1024px up, the main column about 2/3 and the right column about 1/3, with 24px gaps everywhere; below 1024px the right column stacks under the main one. The main column's top lines up with the right column's Highlights heading. Cards are compact, with no large empty boxes
@@ -189,7 +190,7 @@ VOD review screen: light, like the rest of the app. The header has a back arrow 
 ### Interaction rules
 
 - AI-written text is muted (`--muted`) until a coach approves it; approved text turns black
-- Every AI answer shows numbered citations and a sources list; file citations open the Library entry point or seek a VOD to the cited timestamp, a drawing's citation opens the VOD with that drawing showing, a board's opens the board, and unlinked action-item citations open the task row
+- Every AI answer shows numbered citations and a sources list; file citations open the file on the Media page or seek a VOD to the cited timestamp, a drawing's citation opens the VOD with that drawing showing, a board's opens the board, and unlinked action-item citations open the task row
 - Dragging a file anywhere shows a full-page drop overlay
 - Whiteboard colours, on boards and VODs: three quick ones and More colours, a pop-up with a colour area, a hue slider, an eyedropper (where the browser has one), a code field (hex, RGB, HSL or OKLCH), the contrast with the background, and up to 7 saved colours, kept in this browser
 - Whiteboard: tools are Point, Move, Pen, Arrow, Circle, Text and Eraser, with Undo (Ctrl Z or ⌘Z) for what you did: adding, moving or erasing (pictures and teammates' shapes don't come back). Point only points: it shows who made a shape. Move, a hand, drags any line, note or picture, whoever made it, and everyone sees it land. The eraser is round and erases whole shapes as it glides over them; a picture goes only when the stroke touched nothing else. Each finished shape saves itself and appears live on teammates' screens; strokes in progress, cursors and video playback are not shared
@@ -259,6 +260,7 @@ ryze/
         storage.py          /storage/usage and signed local file URLs
         uploads.py          /uploads/init, complete, abort, parts
         sources.py          /sources, progress stream, process
+        insights.py         /insights: list, edit and approve cards
         search.py           /search for the Ask Ryze pill
         ask.py              /ask/retrieve, /ask/quota, /ask/cache and /ask/chat
         patches.py          /patches: League of Legends patches and their impact on the team
@@ -285,6 +287,7 @@ ryze/
         ocr.py              OCR interface + StubOCR
         ask_retrieval.py    permission-filtered retrieval: names, latest file, ranking and citation evidence
         ask_usage.py        AI questions per member per day, and cached model answers
+        folders.py          the folders a question to Ask Ryze can name
         ask_chat.py         saved Ask Ryze chats: turns, follow-up scope and recent turns for the model
         drawing.py          shapes, versions and live updates for drawings and boards
         images.py           avatar uploads
@@ -309,12 +312,12 @@ ryze/
       app/                  the signed-in app, served under /app
         layout.tsx          shell: bubble bar, header, drop overlay, processing tray
         page.tsx            Home
-        library/            Library and [folder] (placeholder)
+        drafting/           Drafting: drafts by series, and [id] with its three steps
         vods/[id]/          VOD review: player and drawings (timeline, events and notes are placeholders)
-        whiteboard/         Whiteboard: VODs and Boards tabs, and boards/[id]
-        players/[id]/       Player (placeholder)
-        opponents/[id]/     Opponent (placeholder)
-        insights/           Insights (placeholder)
+        media/              Media: VODs, Boards, Audio and Files tabs, and boards/[id]
+        players/[id]/       Player: insights, action items, 1:1 prep
+        opponents/[id]/     Opponent: insights and prep brief
+        insights/           Insights: review queue, recurring topics and action item progress
         settings/           Settings with the Members section
       fonts/                Satoshi (local), Mona Sans fallback
       layout.tsx
@@ -329,7 +332,12 @@ ryze/
       settings/             MembersSection
       drawing/              DrawingSurface, DrawingToolbar, name tags, useCanvas (live updates), useFullscreen
       vod/                  VodReview, VodPlayer, VodNotes, DrawingDetails
-      whiteboard/           WhiteboardHome, VodTiles, BoardEditor, BoardImage
+      cards/                InsightCard (with InsightList and PrepNotes), InsightDialog
+      drafting/             DraftingHome, TeamComps, CompDialog, DraftEditor, SetUp, DraftBoard, DraftPanel, Prepare (pools, notes, patch), GamePlan, champions, useDraftEditor
+      insights/             ReviewQueue, RecurringTopics, ActionItemProgress
+      players/              PlayerView
+      opponents/            OpponentView
+      media/                MediaHome, VodTiles, FileList, FilePanel, BoardEditor, BoardImage
       avatars/              AvatarArt
       ui/                   shadcn components and the segmented control
       RoleIcon, Placeholder, GroupedList, EntityTitle, StorageUsage
@@ -337,6 +345,8 @@ ryze/
       api.ts                typed API client and query keys
       ask-ai.ts             AskAI interface, StubAskAI and OpenRouterAskAI, and the Ask flow (server only)
       ask-question.ts       reads a question with no model: help, tasks, lookup or AI, and its search filters
+      insights.ts           topic and phase labels, and prep notes by topic
+      drafting.ts           draft turn order, open positions and suggestions
       drawing.ts            whiteboard shapes, hit testing, name tags and live changes
       supabase.ts           Supabase client, for sign-in and access codes only
       session.ts            access token, member role from `/me`, redeeming a code
@@ -350,7 +360,7 @@ ryze/
     tests/                  node --test: design tokens, Ask, uploads, roles, home, landing
 ```
 
-Still to come from the steps below: `routers/insights.py` and `routers/share.py`, `cards/` (InsightCard, StatTile, FolderCard) and the rest of `vod/` (PhaseTabs, Timeline, EventsRail, NotesPanel) components.
+Still to come from the steps below: `routers/share.py` and the rest of `vod/` (PhaseTabs, Timeline, EventsRail, NotesPanel) components.
 
 ## Data model
 
@@ -367,6 +377,8 @@ Everything the team drops in is a `source`; the pipeline turns each source into 
 | `insights` | team\_id, source\_id, text, summary, player\_ids, opponent\_id, phase (draft, early, mid, late), topic, vod\_seconds, author (ai, human), status (suggested, approved), visibility (team, staff\_only), embedding vector(384) | The card people see |
 | `action_items` | team\_id, insight\_id (empty for tasks added by hand), player\_id, text, due\_date, source (coach, ai), status (suggested, scheduled, in\_progress, completed, dismissed), priority (high, medium, low), kind (message, call, meeting, review, note), event\_id, opponent\_id, source\_id, created\_by | The Home tasks table: action items from debriefs, tasks coaches add, and AI-suggested to-dos (status suggested until a coach approves or dismisses them). Overdue is not stored: due before today and not completed |
 | `vod_markers` | team\_id, source\_id, seconds, kind (event, note), label, insight\_id | Dots on the VOD timeline |
+| `drafts` | team\_id, series\_id, game, opponent\_id, patch, fearless, our\_side (blue, red), we\_pick\_first, prep (JSON: pools by player, priority, bans), turns (JSON: champion ids in turn order, null for a missed turn), plan (JSON: positions, style, win condition, notes), result (win, loss), version, created\_by, created\_by\_name | One game's draft. Games of a series share series\_id. version goes up with every save, so two coaches can't overwrite each other |
+| `team_comps` | team\_id, name, positions (JSON: champion id by role), style, notes, created\_by, created\_by\_name | Line-ups the team plays often, as notes |
 | `vod_drawings` | team\_id, source\_id, seconds, label, category (macro, jungle\_pathing, objective\_setup, teamfight, vision, positioning, draft\_execution, other), observation, takeaway, shapes (JSON), version, created\_by, created\_by\_name | Saved drawings on a VOD frame, with optional details. Each shape has an id and its author's id and name, set from the sign-in; positions are fractions of the frame. version goes up with every change |
 | `boards` | team\_id, title, shapes (JSON), version, created\_by, created\_by\_name | Blank boards for brainstorming, with the same shapes |
 | `glossary_terms` | team\_id, term (unique per team), aliases (list) | Esports dictionary for transcript correction |
@@ -402,23 +414,23 @@ Each page starts with placeholder content from seed data; a placeholder is any b
 | `/` | Landing | Hero with the AsciiBrain, how it works, demo video, coaches and players, footer |
 | `/access` | Access and onboarding | Anonymous sign-in, code, Create team, profile and invite links; each distinct account using a shared code gets its own pre-seeded team |
 | `/join/:token` | Join team | Previews the fixed role, collects a profile and, for players, an available roster entry |
-| `/app` | Home | Two columns. Main: greeting with a summary of real counts; Up next hero card (next event of any type, participants, Meeting brief, and Join now or Record now); Get started (Upload media, Add action item, Recap, Whiteboard; for analysts: Voice note, Recap, Whiteboard, Insights; for players: Voice note, My action items, Recap, Watch VODs); Dashboard snapshot (VOD hours processed, insights captured this week, patch changes) or For you for players; tasks to swipe (action items plus AI-suggested to-dos, with filters, views and search). Right: Highlights from the last debrief; this week's schedule; Ask Ryze card |
-| `/app/library` | Library | Folder cards: Scrims, Matches, Opponents, Players, Draft, Patch notes; right info panel with tags and linked files |
-| `/app/library/[folder]` | Folder | Source list with status, filters by kind, player, opponent, topic |
+| `/app` | Home | Two columns. Main: greeting with a summary of real counts; Up next hero card (next event of any type, participants, Meeting brief, and Join now or Record now); Get started (Upload media, Add action item, Recap, Media; for analysts: Voice note, Recap, Media, Insights; for players: Voice note, My action items, Recap, Watch VODs); Dashboard snapshot (VOD hours processed, insights captured this week, patch changes) or For you for players; tasks to swipe (action items plus AI-suggested to-dos, with filters, views and search). Right: Highlights from the last debrief; this week's schedule; Ask Ryze card |
+| `/app/drafting` | Drafting | Team comps on top: line-ups the team plays often, each with a name, a champion per position, a style and notes, kept as notes and not linked to drafts. Below, every saved draft by series. Coaches add and edit both |
+| `/app/drafting/[id]` | Draft | One game of a series (up to 5), in three steps. Set up: opponent, patch, side of the map, who picks first (chosen apart from the side) and Fearless. Draft, one page for preparing and drafting: on the left the board, the team's own champion pools per player (carried over from the newest draft), approved draft notes on the opponent and what the newest patch changed; on the right a panel as tall as the screen, with suggestions, priority picks, target bans and the champion search. Once an opponent is chosen, both lists offer champions to add, with reasons: for picks, notes on what we play against them, champions of theirs that are in our pools, and buffed champions in our pools; for bans, notes on what they play and their picks in saved drafts. Nothing is added by itself. The square whose turn it is is solid `--purple` with a softly pulsing ring (a still ring with reduced motion). On wide screens the page fills the window and doesn't scroll: the title, steps, board and panel stay put, the cards under the board scroll in their own area, and the champion list scrolls inside the panel. The board has 20 turns in tournament order (A bans first and picks first: ABABAB bans, ABBAAB picks, BABA bans, BAAB picks), champion search, position filters, Undo; with Fearless, champions either team picked earlier in the series are locked, and bans aren't. Game plan: positions, team style, win condition, notes and result. Suggestions, at most five, each give their reasons: priority picks, pools of positions still open, target bans, approved notes, counts from finished saved drafts, and patch changes as a supporting reason. Records only: no scores and no predictions. Coaches edit; everyone else reads. GRID is not used |
 | `/app/vods/[id]` | VOD review | Name, upload date and tags; video player with full screen; phase tabs (Draft, Early, Mid, Late); timeline with event and note markers; events list on the right; Notes panel on the right with saved drawings, and later typed notes with add-note at current time |
-| `/app/whiteboard` | Whiteboard | The home for every VOD; there is no separate VODs page, and `/app/library/vods` redirects here. Two tabs. VODs: a tile for each uploaded VOD with a still from the video, its length, title, upload date, number of notes, description and tags; a VOD's drawings are inside it, under Notes. Boards: the team's blank boards, with New board. Open to every role |
-| `/app/whiteboard/boards/[id]` | Board | A white 16:9 board with the drawing tools, live for the whole team |
+| `/app/media` | Media | Everything the team has saved, in four tabs (`?tab=`). VODs: a tile for each uploaded VOD with a still from the video, its length, title, upload date, number of notes, description and tags; a VOD's drawings are inside it, under Notes. Boards: the team's blank boards, with New board. Audio: debriefs and voice notes. Files: PDFs, images, notes and spreadsheets. Audio and Files filter by player and opponent, and Files by type; players see only the ones tagged to them. `?file=<id>` opens a file there: status, tags, event, insights, transcript and linked files. Citations for files other than VODs open it. Players who can't open the file see only its insights shared with the team. The old `/app/whiteboard` and `/app/library` links lead here |
+| `/app/media/boards/[id]` | Board | A white 16:9 board with the drawing tools, live for the whole team |
 | `/app/players/[id]` | Player | Insights and action items tagged to this player; 1:1 prep view |
 | `/app/opponents/[id]` | Opponent | Everything saved about this opponent; prep brief |
 | `/app/patches` | Patch changes | Open to every role, from the bubble bar and the Patch changes tile on Home. A picker for the last 5 patches and a link to Riot's full notes. At the top, a summary of icons straight on the page: a column each for Buff (triangle up), Nerf (triangle down) and Adjusted (both) with its counts, champions above items; each icon jumps to its change. "What this means for (team name)": for each changed champion named in the team's insights or drawing notes, a card for your own team or that opponent with advice and the notes it came from. Then champions and items as full-width rows: on the left the name and Buff, Nerf or Adjusted above the picture (champions as a tall portrait with their positions in the corner, the main one first; items as a square icon), then each ability with its old and new values side by side. Only the numbers that changed are marked, `--success-tint` when they help and `--danger-tint` when they hurt (`--blue-tint` when unclear). No descriptions. Search and a filter sit above. Skins and chromas are only listed by name. Other modes and bug fixes are left to the full notes. Pictures are not saved in the project or our storage: `patch_notes` keeps only their addresses on Riot's servers. The Next.js server fetches each one when it is first needed, shrinks it to the size shown and caches the copy for 31 days (`web/next.config.ts`), so artwork Riot replaces at the same address can take that long to change. If a portrait can't be loaded, the square icon shows, then the first letter of the name |
-| `/app/insights` | Insights | Review queue of suggested cards; recurring topics; action-item progress per player |
+| `/app/insights` | Insights | Review queue of suggested cards; recurring topics; action-item progress per player (open, overdue and done), each opening that player's tasks on Home |
 | `/app/settings` | Settings | Glossary editor; speech-to-text engine; integrations (Google Calendar, Discord) as placeholders; storage usage; Members section with invite links: head coaches manage members and reset links, coaches see members and copy links |
 
 ### Shared components
 
 - `BubbleBar` (floating navigation), `TopBar` (the header inside the page), `AskPill` (ask or search, chips, results, mic), `AskPanel` (slide-over with the answer, numbered citations and sources list), `AvatarMenu`, `Tour`
 - `DropOverlay` (full-page drag target), `ProcessingTray` (per-file stage list)
-- `InsightCard` (text, tags, source, timestamp, AI or approved state, approve and edit buttons)
+- `InsightCard` (text, tags, source, timestamp, AI or approved state; Edit and Suggest buttons for coaches. Edit has Save and approve. Suggest asks Ryze what to do about the card)
 - `StatTile`, `UpNextCard`, `ScheduleList`, `ActionItemList`, `FolderCard`, `InfoPanel`
 - `VodPlayer`, `PhaseTabs`, `Timeline`, `EventsRail`, `NotesPanel`
 
@@ -447,14 +459,18 @@ Every protected endpoint needs a Supabase access token (`Authorization: Bearer`)
 | `POST /invites/{token}/redeem` | Joins with the invite's role and saves a profile; player links require a free roster entry | From database |
 | `GET /files/{key}` | Serves a stored file with range support; local storage only | Reads from STORAGE\_DIR |
 | `GET /storage/usage` | Total bytes stored, the 10 GB limit and the 80% warning | Size of the local folder |
-| `GET /sources` | List sources, newest first; filter by kind, status, player. Players get only files tagged to them | From database |
-| `GET /sources/{id}` | One source with transcript and the insights the caller may see | From database |
+| `GET /champions` | Champion ids, names and positions, and the version for picture addresses | Saved in `api/app/data/champions.json`; `uv run python -m scripts.update_champions` refreshes it |
+| `GET /drafts`, `POST /drafts`, `GET/PATCH/DELETE /drafts/{id}` | The team's drafts. POST `{after}` adds the next game of a series. PATCH needs the version last read (409 if it changed). Coaches only, except reading | From database |
+| `GET/POST /team-comps`, `PATCH/DELETE /team-comps/{id}` | The team's usual line-ups, at most 30. Coaches only, except reading | From database |
+| `GET /drafts/{id}/context` | For suggestions: how often this opponent picked and banned each champion in finished saved drafts, approved notes that say they or we play it, and its change in the newest patch | From database |
+| `GET /sources` | List sources, newest first; filter by kind, status, player, opponent and topic; kind can be given more than once. Player, opponent and topic also match through the insights the caller may see. Players get only files tagged to them | From database |
+| `GET /sources/{id}` | One source with transcript, the insights the caller may see, its event, and up to 5 other files from that event | From database |
 | `GET /sources/{id}/progress` | Server-Sent Events: `{status, stage, error}` now and at each change, ending at ready, stored or failed. Read with fetch, since EventSource cannot send the sign-in headers | Stub stages take about `STUB_STAGE_SECONDS` (1.5) each |
 | `POST /sources/{id}/process` | Coach only: process a stored file, or try a failed one again | Runs stub pipeline |
-| `GET /insights` | List insights; filter by player, opponent, topic, status | From database |
-| `PATCH /insights/{id}` | Edit text or tags, approve | Updates row |
+| `GET /insights` | List insights with their file's name and kind; filter by player, opponent, source, topic, status. Players get approved, team-visible ones only | From database |
+| `PATCH /insights/{id}` | Head coaches and coaches: edit text or tags, approve (Undo sets an AI card back to suggested). Only the fields sent change; there is no reject | Updates row |
 | `GET /players`, `GET /opponents` | The team's roster and opponents for the bubble bar popovers | From database |
-| `POST /ask/retrieve` | Called only by the Next.js Ask route: `{filters, cache_scope?, chat_id?, history?}` in. With chat_id, a question naming no player, opponent or file carries on with the chat's; with history, the chat's last 3 turns come back for the model. Recognises player and opponent names in the question, resolves the latest file of a kind, ranks by keyword matches and returns at most 10 permission-visible records with server-owned citation IDs, whether the match is strong, what it resolved, the member's AI quota, and any cached answer with its cache key | From database |
+| `POST /ask/retrieve` | Called only by the Next.js Ask route: `{filters, cache_scope?, chat_id?, history?, insight_id?}` in. With insight\_id (404 unless the caller may see it), that card comes first, then records about its player or opponent. With chat_id, a question naming no player, opponent or file carries on with the chat's; with history, the chat's last 3 turns come back for the model. Recognises player and opponent names in the question, resolves the latest file of a kind, ranks by keyword matches and returns at most 10 permission-visible records with server-owned citation IDs, whether the match is strong, what it resolved, the member's AI quota, and any cached answer with its cache key | From database |
 | `GET /ask/quota` | The member's AI questions today: used, limit, remaining and the UTC reset time | From database |
 | `POST /ask/quota/claim` | Reserves one AI question before the model call; `claim_id` is null when none are left | From database |
 | `POST /ask/quota/{claim_id}/confirm`, `.../release` | Counts the reserved question once the model answered, or gives it back when the provider failed | From database |
@@ -463,7 +479,7 @@ Every protected endpoint needs a Supabase access token (`Authorization: Bearer`)
 | `PUT /ask/cache/{cache_key}` | Keeps a model answer for this member for `ASK_CACHE_MINUTES` | From database |
 | `GET /search?q=` | Keyword search for the Ask Ryze pill: players, opponents, files and insights the caller may see, and drawings and boards, up to 5 each | From database |
 | `GET /api/ask` (Next.js) | Checks the member through FastAPI. Returns the member's AI questions today; for head coaches and coaches also the models in order and the requests made today with the OpenRouter key. Never returns the key or spending details | Reports the local stub, with no AI limit |
-| `POST /api/ask` (Next.js) | Takes `{question, chat_id?}`. Reads the question locally, then: help with examples, or one `/ask/retrieve` call (which also checks the session). Tasks and lookups are answered from the records. AI questions use a cached answer if there is one, otherwise reserve an AI question and make one OpenRouter request (one more if the reply is unusable), validating the answer and its citations. AI follow-ups may include up to three recent questions and shortened answers from the member's chat as context. Saves the answered turn to the chat. Returns `answered_by` (model, records, cache or help), the model, any notice (AI limit reached, weak match), the AI quota and the chat id | `StubAskAI` answers AI questions from the retrieved evidence without using the AI limit |
+| `POST /api/ask` (Next.js) | Takes `{question, chat_id?, insight_id?}`; insight\_id comes from Suggest and always asks the model for next steps. Reads the question locally, then: help with examples, or one `/ask/retrieve` call (which also checks the session). Tasks and lookups are answered from the records. AI questions use a cached answer if there is one, otherwise reserve an AI question and make one OpenRouter request (one more if the reply is unusable), validating the answer and its citations. AI follow-ups may include up to three recent questions and shortened answers from the member's chat as context. Saves the answered turn to the chat. Returns `answered_by` (model, records, cache or help), the model, any notice (AI limit reached, weak match), the AI quota and the chat id | `StubAskAI` answers AI questions from the retrieved evidence without using the AI limit |
 | `GET /vods/{id}/playback` | Presigned URL (1 hour) for the review copy, or the original without one | URL of the local file |
 | `GET /vods` | The team's VODs, newest first, for every role, each with a signed link to its saved thumbnail. A VOD without one gets it made in the background, once | From database |
 | `GET /drawings?vod_id=` | Saved drawings: one VOD's in time order, or the team's newest first | From database |
@@ -643,11 +659,13 @@ Step 7. Build /app/vods/[id] as the light screen from the brief. VodPlayer uses 
 - [ ] `/app/vods/<id>?t=860` opens at 14:20
 - [ ] A new note appears as a marker immediately
 
-### Step 8: Library, insights, players, opponents and Ask Ryze 
+### Step 8: Library (now Media), insights, players, opponents and Ask Ryze
 
 ```
 Step 8. Build Library with FolderCards and an InfoPanel, and folder pages with a filterable source list. Build InsightCard with the AI state (grey text, Approve and Edit buttons) and approved state; wire PATCH /insights/{id}. Build /app/insights with the review queue of suggested cards. Build player and opponent pages from GET /insights filters, with a prep view. AskPill and AskPanel use the same-origin Next.js POST /api/ask route; the Next.js server derives bounded filters locally, and the FastAPI POST /ask/retrieve endpoint returns only the signed-in member's authorized evidence. OpenRouter makes one grounded answer request after retrieval. Point the non-VOD citations and search results at the source pages built here.
 ```
+
+Built: prep views use saved records, not AI-written text: approved insights grouped by topic, the next event, and action items for players. Cards have Edit and Suggest; approving is Save and approve inside Edit, with Undo. Suggest opens Ask Ryze and asks what to do about the card, using one AI question: the card is always the first record, then records about its player (when it names one) or its opponent, and the answer may give up to three next steps worded as suggestions. Recurring topics on the Insights page counts the newest 200 insights by topic, the most common first, or says "No topics came up yet".
 
 - [ ] Approving a card changes its style and removes it from the queue
 - [ ] Asking any question shows an answer with working citations
