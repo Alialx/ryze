@@ -182,6 +182,41 @@
   }
 }
 
+/* The square whose turn it is in a draft: a soft ring that grows and fades. Without motion, a still ring. */
+.turn-now {
+  position: relative;
+  box-shadow: 0 0 0 4px var(--purple-soft);
+}
+
+.turn-now::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 4px var(--purple);
+  pointer-events: none;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .turn-now::after {
+    animation: turn-pulse 1.8s ease-out infinite;
+  }
+}
+
+@keyframes turn-pulse {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+
+  70%,
+  to {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .logo-reveal,
   .logo-reveal::after,

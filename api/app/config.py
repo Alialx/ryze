@@ -8,7 +8,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Repo root is two levels above this file: ryze/api/app/config.py -> ryze/
 REPO_ROOT = Path(__file__).resolve().parents[2]
-API_DIR = REPO_ROOT / "api"
 
 
 class Settings(BaseSettings):

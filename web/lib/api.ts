@@ -16,6 +16,7 @@ import { useSyncExternalStore } from "react";
 import { staysListed } from "@/lib/home";
 import { ACCESS_PATH } from "@/lib/nav";
 import type { Canvas, CanvasSummary, DrawingChanges, NewShape, Point, Shape } from "@/lib/drawing";
+import type { ChampionList, Draft, DraftChanges, DraftContext, DraftSummary, NewTeamComp, TeamComp } from "@/lib/drafting";
 import type { Patch, PatchList } from "@/lib/patches";
 import type { InsightPhase, InsightTopic } from "@/lib/insights";
 import type { InviteRole, MemberRole } from "@/lib/roles";
@@ -617,6 +618,20 @@ export const api = {
   /** Only the fields given are changed. */
   updateDetails: (id: string, changes: DrawingChanges) =>
     sendJson<CanvasSummary>("PATCH", `/drawings/${id}/details`, changes),
+  champions: () => apiFetch<ChampionList>("/champions"),
+  drafts: () => apiFetch<DraftSummary[]>("/drafts"),
+  draft: (id: string) => apiFetch<Draft>(`/drafts/${encodeURIComponent(id)}`),
+  draftContext: (id: string) => apiFetch<DraftContext>(`/drafts/${encodeURIComponent(id)}/context`),
+  /** A new series, or the next game of the series that after belongs to. */
+  createDraft: (after?: string) => sendJson<Draft>("POST", "/drafts", { after }),
+  /** Only the fields given are changed. version is the one last read. */
+  updateDraft: (id: string, changes: DraftChanges & { version: number }) => sendJson<Draft>("PATCH", `/drafts/${id}`, changes),
+  teamComps: () => apiFetch<TeamComp[]>("/team-comps"),
+  /** Changes the comp with this id, or adds one. */
+  saveTeamComp: ({ id, ...comp }: NewTeamComp & { id?: string }) =>
+    id ? sendJson<TeamComp>("PATCH", `/team-comps/${id}`, comp) : sendJson<TeamComp>("POST", "/team-comps", comp),
+  deleteTeamComp: (id: string) => apiFetch<void>(`/team-comps/${id}`, { method: "DELETE" }),
+  deleteDraft: (id: string) => apiFetch<void>(`/drafts/${id}`, { method: "DELETE" }),
   deleteCanvas: (kind: CanvasKind, id: string) => apiFetch<void>(`/${kind}/${id}`, { method: "DELETE" }),
 };
 
@@ -643,6 +658,10 @@ export const queryKeys = {
   allDrawings: ["drawings"] as const,
   drawings: (vodId: string) => ["drawings", vodId] as const,
   boards: ["boards"] as const,
+  drafts: ["drafts"] as const,
+  teamComps: ["team-comps"] as const,
+  draft: (id: string) => ["draft", id] as const,
+  draftContext: (id: string, opponentId: string | null) => ["draft", id, "context", opponentId] as const,
 };
 
 /**
@@ -929,3 +948,58 @@ export function useDeleteCanvas(kind: CanvasKind) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [kind] }),
   });
 }
+
+/** Every champion, from the list saved in the API. */
+export function useChampions() {
+  return useQuery({ queryKey: ["champions"], queryFn: api.champions, staleTime: Infinity });
+}
+
+export function useDrafts() {
+  return useQuery({ queryKey: queryKeys.drafts, queryFn: api.drafts });
+}
+
+/** One draft, read again now and then so the team sees a coach's changes. A 404 or a bad id is final. */
+export function useDraft(id: string) {
+  return useQuery({
+    queryKey: queryKeys.draft(id),
+    queryFn: () => api.draft(id),
+    refetchInterval: CANVAS_LIST_MS,
+    retry: (failures, error) => !(error instanceof ApiError && [404, 422].includes(error.status)) && failures < 1,
+  });
+}
+
+/** What saved drafts, notes and the newest patch say about each champion. */
+export function useDraftContext(id: string, opponentId: string | null) {
+  return useQuery({ queryKey: queryKeys.draftContext(id, opponentId), queryFn: () => api.draftContext(id) });
+}
+
+export function useCreateDraft() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (after?: string) => api.createDraft(after),
+    onSuccess: (draft) => {
+      queryClient.setQueryData(queryKeys.draft(draft.id), draft);
+      return queryClient.invalidateQueries({ queryKey: queryKeys.drafts });
+    },
+  });
+}
+
+export function useDeleteDraft() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: api.deleteDraft,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.drafts }),
+  });
+}
+
+export function useTeamComps() {
+  return useQuery({ queryKey: queryKeys.teamComps, queryFn: api.teamComps });
+}
+
+function useTeamCompChange<Variables>(mutationFn: (variables: Variables) => Promise<unknown>) {
+  const queryClient = useQueryClient();
+  return useMutation({ mutationFn, onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.teamComps }) });
+}
+
+export const useSaveTeamComp = () => useTeamCompChange(api.saveTeamComp);
+export const useDeleteTeamComp = () => useTeamCompChange(api.deleteTeamComp);

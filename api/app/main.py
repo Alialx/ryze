@@ -14,6 +14,7 @@ from app.pipeline.runner import fail_interrupted, open_session
 from app.routers import (
     ask,
     boards,
+    drafts,
     drawings,
     events,
     home,
@@ -25,6 +26,7 @@ from app.routers import (
     players,
     search,
     sources,
+    team_comps,
     storage,
     tasks,
     teams,
@@ -103,6 +105,8 @@ for router in (
     tasks.router,
     drawings.router,
     boards.router,
+    drafts.router,
+    team_comps.router,
     patches.router,
 ):
     app.include_router(router, dependencies=[Depends(current_member)])

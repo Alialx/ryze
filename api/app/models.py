@@ -349,6 +349,56 @@ class Board(Base):
     created_at: Mapped[datetime] = created_at_col()
 
 
+class Draft(Base):
+    """One game's draft. Games of a series share series_id. See services/draft_suggestions.py for the turn order."""
+
+    __tablename__ = "drafts"
+    __table_args__ = (
+        UniqueConstraint("series_id", "game", name="uq_drafts_series_game"),
+        one_of("our_side", ("blue", "red"), "ck_drafts_our_side"),
+        one_of("result", ("win", "loss"), "ck_drafts_result"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    team_id: Mapped[uuid.UUID] = team_fk()
+    series_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    game: Mapped[int] = mapped_column(Integer, nullable=False)
+    opponent_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("opponents.id", ondelete="SET NULL")
+    )
+    patch: Mapped[str | None] = mapped_column(String(20))
+    fearless: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    our_side: Mapped[str] = mapped_column(String(10), nullable=False)
+    we_pick_first: Mapped[bool] = mapped_column(Boolean, nullable=False)  # chosen apart from the side since 2026
+    # {"pools": {player id: [champion ids]}, "priority": [ids], "bans": [ids]}
+    prep: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    # Champion ids in turn order, null for a missed turn
+    turns: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    # {"ours": {role: id}, "theirs": {role: id}, "style", "win_condition", "notes"}
+    plan: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
+    result: Mapped[str | None] = mapped_column(String(10))
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_by_name: Mapped[str | None] = mapped_column(String(60))
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class TeamComp(Base):
+    """A line-up the team plays often, kept as a note. Not linked to any draft."""
+
+    __tablename__ = "team_comps"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    team_id: Mapped[uuid.UUID] = team_fk()
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    positions: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")  # {role: champion id}
+    style: Mapped[str | None] = mapped_column(String(20))
+    notes: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_by_name: Mapped[str | None] = mapped_column(String(60))
+    created_at: Mapped[datetime] = created_at_col()
+
+
 class PatchNote(Base):
     """A League of Legends patch, read from Riot's news pages. The same for every team."""
 

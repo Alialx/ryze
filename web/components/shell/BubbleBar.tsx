@@ -7,6 +7,7 @@ import {
   Lightbulb,
   LogOut,
   Clapperboard,
+  ListOrdered,
   Settings,
   Swords,
   Users,
@@ -208,6 +209,7 @@ function Bar({ pathname }: { pathname: string | null }) {
           isError={opponents.isError}
           items={opponents.data?.map((o) => ({ id: o.id, label: o.name, href: `${APP_ROOT}/opponents/${o.id}` }))}
         />
+        <BarLink href={`${APP_ROOT}/drafting`} icon={ListOrdered} label="Drafting" pathname={pathname} wide={wide} />
         <BarLink href={`${APP_ROOT}/media`} icon={Clapperboard} label="Media" pathname={pathname} wide={wide} />
         <BarLink href={PATCHES_PATH} icon={FileDiff} label="Patch changes" pathname={pathname} wide={wide} />
         {/* Reviewing insights is for staff */}

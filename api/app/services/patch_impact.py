@@ -63,7 +63,7 @@ class Note:
     player_ids: list[uuid.UUID] = field(default_factory=list)
 
 
-def _names(champion: str) -> re.Pattern[str]:
+def champion_pattern(champion: str) -> re.Pattern[str]:
     # Case matters: "Rumble" and "Vi" are champions, "rumble" and "vi" are not
     name = re.escape(champion).replace("'", "['’]?")
     return re.compile(rf"(?<!\w){name}(?!\w)")
@@ -93,7 +93,7 @@ def _team_notes(db: Session, member: Member) -> list[Note]:
     return notes
 
 
-def _is_theirs(note: Note, name: re.Pattern[str], opponent: str | None, players: list[str]) -> bool:
+def is_theirs(note: Note | Insight, name: re.Pattern[str], opponent: str | None, players: list[str]) -> bool:
     """Whether the sentence naming the champion is about the opponent; the note's tags decide when it's unclear."""
     if opponent is None:
         return False
@@ -111,11 +111,11 @@ def impact(db: Session, member: Member, champions: list[dict]) -> list[dict]:
     analyst = get_patch_analyst()
     results = []
     for change in champions:
-        name = _names(change["name"])
+        name = champion_pattern(change["name"])
         groups: dict[uuid.UUID | None, list[Note]] = {}
         for note in notes:
             if name.search(note.text):
-                theirs = _is_theirs(note, name, opponents.get(note.opponent_id), list(players.values()))
+                theirs = is_theirs(note, name, opponents.get(note.opponent_id), list(players.values()))
                 groups.setdefault(note.opponent_id if theirs else None, []).append(note)
         for opponent_id, found in groups.items():
             opponent = opponents.get(opponent_id)

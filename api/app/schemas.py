@@ -2,9 +2,10 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.models import DRAWING_CATEGORIES, ROLES
+from app.services.champions import champion_names
 from app.services.storage import MAX_PARTS, PART_SIZE
 
 
@@ -639,3 +640,134 @@ class HomeStatsOut(BaseModel):
     for_you: list[BriefInsightOut] | None  # players: new insights and clips tagged to them
     highlights: HighlightsOut | None
     latest_vod_id: uuid.UUID | None
+
+
+# Drafting
+
+
+def _known_champion(value: str) -> str:
+    if value not in champion_names():
+        raise ValueError("Unknown champion")
+    return value
+
+
+ChampionId = Annotated[str, AfterValidator(_known_champion)]
+RoleName = Literal["top", "jungle", "mid", "bot", "support"]
+StyleName = Literal["teamfight", "poke", "dive", "pick", "split_push", "protect"]
+
+
+class ChampionOut(BaseModel):
+    id: str
+    name: str
+    roles: list[str]
+
+
+class ChampionListOut(BaseModel):
+    version: str  # for picture addresses
+    champions: list[ChampionOut]
+
+
+class DraftPrep(BaseModel):
+    pools: dict[uuid.UUID, Annotated[list[ChampionId], Field(max_length=40)]] = Field(default={}, max_length=20)
+    priority: list[ChampionId] = Field(default=[], max_length=40)
+    bans: list[ChampionId] = Field(default=[], max_length=40)
+
+
+class DraftPlan(BaseModel):
+    ours: dict[RoleName, ChampionId] = {}
+    theirs: dict[RoleName, ChampionId] = {}
+    style: StyleName | None = None
+    win_condition: str = Field(default="", max_length=2000)
+    notes: str = Field(default="", max_length=2000)
+
+
+class DraftIn(BaseModel):
+    opponent_id: uuid.UUID | None = None
+    after: uuid.UUID | None = None  # the draft whose series gets its next game
+
+
+class DraftPatchIn(BaseModel):
+    """Only the fields sent are changed."""
+
+    version: int
+    opponent_id: uuid.UUID | None = None
+    patch: str | None = Field(default=None, max_length=20)
+    fearless: bool = True
+    our_side: Literal["blue", "red"] = "blue"
+    we_pick_first: bool = True
+    prep: DraftPrep | None = None
+    turns: list[ChampionId | None] | None = Field(default=None, max_length=20)
+    plan: DraftPlan | None = None
+    result: Literal["win", "loss"] | None = None
+
+    @model_validator(mode="after")
+    def check(self) -> "DraftPatchIn":
+        for name in ("prep", "turns", "plan"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} can't be empty")
+        used = [champion for champion in self.turns or [] if champion]
+        if len(used) != len(set(used)):
+            raise ValueError("A champion can be used once in a draft")
+        return self
+
+
+class DraftSummaryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    series_id: uuid.UUID
+    game: int
+    opponent_id: uuid.UUID | None
+    patch: str | None
+    fearless: bool
+    our_side: str
+    we_pick_first: bool
+    turns: list[str | None]
+    result: str | None
+    created_by_name: str | None
+    created_at: datetime
+
+
+class DraftOut(DraftSummaryOut):
+    prep: DraftPrep
+    plan: DraftPlan
+    version: int
+    locked: list[str]  # Fearless: picked earlier in the series
+
+
+class ChampionFacts(BaseModel):
+    picked: int  # by this opponent, in finished saved drafts
+    banned: int
+    notes: int  # approved notes that say this opponent uses the champion
+    our_notes: int  # approved notes on this opponent that say we do
+    patch: str | None  # buff, nerf or adjusted in the newest patch
+
+
+class DraftContextOut(BaseModel):
+    drafts: int
+    patch: str | None
+    champions: dict[str, ChampionFacts]
+
+
+class TeamCompIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=80)
+    positions: dict[RoleName, ChampionId] = {}
+    style: StyleName | None = None
+    notes: str = Field(default="", max_length=2000)
+
+    @field_validator("positions")
+    @classmethod
+    def one_position_each(cls, value: dict) -> dict:
+        if len(set(value.values())) != len(value):
+            raise ValueError("A champion can take one position")
+        return value
+
+
+class TeamCompOut(TeamCompIn):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    created_by_name: str | None
+    created_at: datetime
