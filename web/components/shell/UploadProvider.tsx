@@ -94,7 +94,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
         toast(`${row.filename} is ready`, { description: "A coach reviews its insights before the team sees them" });
         return;
       }
-      const href = row.kind === "vod" ? `${APP_ROOT}/vods/${row.sourceId}` : `${APP_ROOT}/insights`;
+      const href = row.kind === "vod" ? `${APP_ROOT}/vods/${row.sourceId}` : `${APP_ROOT}/insights?source=${row.sourceId}`;
       toast(`${row.filename} is ready`, {
         description: "Its insight cards are waiting for review",
         action: { label: row.kind === "vod" ? "Open VOD" : "View insights", onClick: () => router.push(href) },

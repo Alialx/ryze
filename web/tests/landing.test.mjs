@@ -50,6 +50,7 @@ test("app links all go through APP_ROOT", () => {
   );
   assert.ok(files.length > 20);
   for (const file of files) {
-    assert.doesNotMatch(read(file), /["'`]\/(library|vods|players|opponents|insights|settings)\/?(["'`]|\$\{)(?!\)|[^}]*\}\/(playback|drawings))/, file);
+    // API calls (PATCH /insights/{id}) aren't links
+    assert.doesNotMatch(read(file), /(?<!"PATCH", )["'`]\/(media|vods|players|opponents|insights|settings)\/?(["'`]|\$\{)(?!\)|[^}]*\}\/(playback|drawings))/, file);
   }
 });

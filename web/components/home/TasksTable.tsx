@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, Search, SlidersHorizontal } from "lucide-react";
-import { lazy, Suspense, useEffect, useId, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { HomeCard, SectionHeading } from "@/components/home/parts";
 import { TaskDialog } from "@/components/home/TaskDialog";
@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { usePlayers, useTasks, type Task, type TaskFilters, type TaskStatus, type TaskView } from "@/lib/api";
 import { BARE_FIELD_CLASS, FIELD_BOX_CLASS } from "@/lib/fields";
 import { TASK_STATUS_PILLS } from "@/lib/home";
+import { linkedTasks } from "@/lib/insights";
 import { useMemberRole } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -78,6 +79,21 @@ export function TasksTable() {
   const [adding, setAdding] = useState(false);
   const q = useDebounced(search.trim(), 200);
 
+  // A link from the Insights page shows everyone's tasks, or one player's
+  const linked = linkedTasks(hash);
+  const [appliedHash, setAppliedHash] = useState("");
+  if (hash !== appliedHash) {
+    setAppliedHash(hash);
+    if (linked !== null) {
+      setView("all");
+      setStatus("");
+      setSearch("");
+      setPlayerId(linked);
+      setShowFilters(linked !== "");
+      setExpanded(true);
+    }
+  }
+
   const filters: TaskFilters = {
     view,
     status,
@@ -103,6 +119,15 @@ export function TasksTable() {
     return () => clearInterval(timer);
   }, [taskCitationId, tasks.data]);
 
+  // Once per link, when its tasks are in: later refreshes leave the page where it is
+  const section = useRef<HTMLElement>(null);
+  const scrolledTo = useRef("");
+  useEffect(() => {
+    if (linked === null || !tasks.data || scrolledTo.current === hash) return;
+    scrolledTo.current = hash;
+    section.current?.scrollIntoView({ block: "start" });
+  }, [hash, linked, tasks.data]);
+
   function clearFilters() {
     setView("all");
     setStatus("");
@@ -111,7 +136,7 @@ export function TasksTable() {
   }
 
   return (
-    <section id="tasks" aria-labelledby="tasks-title" className="flex scroll-mt-24 flex-col gap-3">
+    <section ref={section} id="tasks" aria-labelledby="tasks-title" className="flex scroll-mt-24 flex-col gap-3">
       <SectionHeading id="tasks-title">{isCoach ? "Tasks" : "My tasks"}</SectionHeading>
 
       <div className="flex flex-wrap items-center gap-2">

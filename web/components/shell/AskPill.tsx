@@ -26,7 +26,6 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { ApiError, useAskStatus, useSearch, type SearchResults } from "@/lib/api";
 import { modelDisplayName, planQuestion, questionHint } from "@/lib/ask-question";
 import { APP_ROOT } from "@/lib/nav";
-import { useMemberRole } from "@/lib/session";
 import { BARE_FIELD_CLASS, FIELD_BOX_CLASS } from "@/lib/fields";
 import { cn } from "@/lib/utils";
 
@@ -41,7 +40,7 @@ type Row =
   | { type: "ask"; key: string; label: string; hint: string }
   | { type: "result"; key: string; label: string; detail: string; href: string; icon: React.ReactNode };
 
-function resultRows(results: SearchResults | undefined, isCoach: boolean): Row[] {
+function resultRows(results: SearchResults | undefined): Row[] {
   if (!results) return [];
   const icon = (Icon: LucideIcon) => <Icon className="size-4 text-muted-foreground" strokeWidth={1.75} aria-hidden />;
   return [
@@ -74,13 +73,8 @@ function resultRows(results: SearchResults | undefined, isCoach: boolean): Row[]
       key: `insight-${i.id}`,
       label: i.summary,
       detail: "Insight",
-      // A VOD insight opens at its moment; others open the review queue, or home for players.
-      href:
-        i.source_kind === "vod"
-          ? citationHref(i)
-          : isCoach
-            ? `${APP_ROOT}/insights`
-            : APP_ROOT,
+      // A VOD insight opens at its moment; others open their file.
+      href: citationHref(i),
       icon: icon(Lightbulb),
     })),
     ...(results.drawings ?? []).map((d) => ({
@@ -133,7 +127,6 @@ export function AskPill({ placement = "down", suggestions = true, borderClass = 
   const router = useRouter();
   const { ask, openChat, pending } = useAsk();
   const suggestionList = useAskSuggestions();
-  const isCoach = useMemberRole().staffView;
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
   const [query, setQuery] = useState("");
@@ -145,7 +138,7 @@ export function AskPill({ placement = "down", suggestions = true, borderClass = 
   const debounced = useDebounced(trimmed, 150);
   const search = useSearch(debounced);
   const status = useAskStatus(statusOpen);
-  const results = trimmed ? resultRows(search.data, isCoach) : [];
+  const results = trimmed ? resultRows(search.data) : [];
   const askRow: Row = pending
     ? { type: "ask", key: "ask", label: "Ryze is still answering", hint: "Open the answer in progress" }
     : { type: "ask", key: "ask", label: `Ask Ryze: ${trimmed}`, hint: questionHint(planQuestion(trimmed)) };
